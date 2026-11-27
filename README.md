@@ -1,0 +1,190 @@
+# Pulse
+
+Pulse is a cross-platform hardware inspector and real-time system monitor: it reports what the
+machine is made of, what it is doing right now, and what it did over the last three months. It is a
+single desktop application written in Kotlin, with a deliberately small dependency surface and no
+telemetry of its own.
+
+> **Release status — v1.0.0, desktop first.** The Linux, Windows and macOS builds share one jar.
+> Android is a separate, later artifact and is not part of this release. See
+> [Known limitations](#known-limitations), [docs/IMPLEMENTATION-NOTES.md](docs/IMPLEMENTATION-NOTES.md)
+> and the gate results in [docs/TEST-EVIDENCE.md](docs/TEST-EVIDENCE.md).
+
+---
+
+## What it does
+
+**Hardware, honestly.** CPU package and per-core clocks, cache sizes, memory modules with part
+numbers and speeds, GPU model, driver and VRAM, every physical disk with its SMART-adjacent
+identity, network interfaces, battery design capacity and health, plus firmware, board and OS
+identity from SMBIOS/DMI. Every value carries its provenance: *measured*, *firmware*, *estimated*
+or *unavailable*. Pulse never prints a zero where the platform refused to answer.
+
+**Real-time monitoring.** CPU utilization (total and per core), frequency, temperature and power;
+memory used, available, cached, swap and pressure; disk throughput, IOPS and per-volume space;
+network throughput per interface, link speed and utilisation; GPU utilisation, clocks, VRAM and
+temperature where the driver exposes it; battery charge, rate and estimated time remaining.
+
+**History that survives restarts.** Samples are rolled up into 10 s, 60 s and 900 s resolutions and
+stored in a local SQLite database with bounded retention (1 hour in RAM, 24 hours at 10 s, 7 days at
+60 s, 90 days at 900 s). Gaps stay gaps — nothing is interpolated.
+
+**Processes, with the safety rails visible.** A sortable, filterable process table with CPU, RSS,
+private bytes, threads, disk rates and start time. Five actions: end, suspend, resume, lower
+priority, normal priority. Pulse refuses PID 1 and itself, identifies a process by pid *and* start
+time so a recycled pid is never signalled, and writes every attempt to an audit log before the UI
+reports it.
+
+**Insights and alerts.** Rule-based, evidence-first observations ("CPU temperature has been above
+90 °C for 12 s", with the measured series named) and alert rules with hysteresis: a threshold must
+hold for N seconds to fire and stay clear for M seconds to resolve. No black-box scoring.
+
+**Data you own.** One transfer format, three transports:
+
+| Transport | What it is |
+| --- | --- |
+| `.pulsez` bundle | A single file you can move by hand. AES-256-GCM envelope with PBKDF2-SHA256 key derivation. |
+| Folder backup | Rotating local backups with a retention count. |
+| Remote sync | WebDAV or S3-compatible storage that *you* own. Pulse never operates a cloud. |
+
+Segments are immutable and imports are idempotent. Per-device origin is part of the series key, so
+two machines are never silently averaged together.
+
+**A UI that behaves like an instrument.** A left rail for hardware, a graph-led overview, dense but
+calm cards on the Obsidian Glass design system, a command palette (`Ctrl/Cmd+K`), a compact density
+mode, dark and light themes, keyboard navigation, and a tray/HUD presence on desktop. Buttons have
+real hover, pressed and focus states; every control is reachable without a mouse.
+
+---
+
+## Screens
+
+| # | Screen | What it answers |
+| --- | --- | --- |
+| S01 | Welcome | What am I looking at, and what will be measured? |
+| S02 | Overview | Is anything on this machine under stress right now? |
+| S03 | CPU | How are the cores, clocks, temperature and power behaving? |
+| S04 | Memory | How much is used, by what, and is the machine under pressure? |
+| S05 | GPU | Which GPU is present, and what is it doing? |
+| S06 | Storage | Which volumes are filling, and how fast is the disk moving data? |
+| S07 | Network | Which interface is carrying traffic, and how fast? |
+| S08 | Processes | What is running, and what is consuming CPU, memory or disk? |
+| S09 | Process detail | What is this one process, and can I act on it safely? |
+| S10 | Specifications | Exactly which hardware and firmware is in this machine? |
+| S11 | History | What did the machine do over the last hour, day, week or quarter? |
+| S12 | Insights | What is worth noticing, and what is the evidence? |
+| S13 | Alerts | Which rules fired, when, and did they clear? |
+| S14 | Settings | Theme, density, sampling rate, persistence, demo mode. |
+| S15 | Data & Sync | Export, import, local backup, remote sync, retention. |
+| S16 | Diagnostics | Which probes answered, how long a tick costs, what failed. |
+| S17 | Menu bar & HUD | What the tray menu and always-on-top strip look like. |
+
+---
+
+## Build and run
+
+Requirements: **JDK 17+**. Gradle 8.13 is used through the wrapper-less toolchain layout in this
+repository's development container; any recent Gradle 8.x works.
+
+```bash
+# tests for the platform-independent core
+gradle :core:test
+
+# run from source
+gradle :app-desktop:run
+
+# self-contained jar (also produced by `gradle build`)
+gradle :app-desktop:fatJar
+java -jar app-desktop/build/libs/pulse-1.0.0.jar
+
+# deterministic demo machine, useful without real hardware
+java -jar app-desktop/build/libs/pulse-1.0.0.jar --demo gaming
+
+# headless acceptance harness: paints every screen at 1440x900 and 390x844, dark and light
+java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.0.0.jar \
+     --headless-preview build/preview
+
+# store/crypto/sampler/UI acceptance checks
+java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.0.0.jar --selftest
+
+# release gate: sample the real machine at 1 Hz, report tick drift, cost, history and heap
+java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.0.0.jar --soak 120
+```
+
+CLI flags: `--demo [id]`, `--theme dark|light`, `--data <dir>`, `--selftest`, `--soak [seconds]`,
+`--headless-preview <dir>`, `--only <screen>`, `--help`.
+
+Demo scenarios: `dev` (developer workstation), `gaming` (GPU-heavy rig), `pressure` (memory
+exhaustion), `thermal` (throttling chassis), `build` (CI burst) and `filled` (disk at 96 %).
+
+---
+
+## Packaging
+
+| Artifact | How it is produced | Where it is built |
+| --- | --- | --- |
+| `pulse-1.0.0.jar` | `gradle :app-desktop:fatJar` | Any OS with JDK 17 |
+| `pulse-1.0.0-linux-<arch>.tar.gz` | `packaging/linux/build-tarball.sh` | Linux (`x64` or `arm64`) |
+| `pulse_1.0.0_<arch>.deb` | `packaging/linux/build-deb.sh` | Debian/Ubuntu (`amd64` or `arm64`) |
+| `.rpm` | `packaging/linux/pulse.spec` + `rpmbuild` | Fedora/RHEL (CI) |
+| Windows `.msi` / `.exe` | `packaging/windows/build-msi.ps1` + WiX or jpackage | Windows (CI) |
+| macOS `.dmg` | `packaging/macos/build-dmg.sh` + jpackage | macOS (CI) |
+| Android `.apk` | scoped to a follow-up release | not built in v1.0.0 |
+| `SHA256SUMS` | `packaging/checksums.sh` | Any OS |
+
+Desktop v1.0.0 artifacts are **unsigned**; the checksum manifest is the integrity signal. Code
+signing and notarisation are deliberately deferred until certificates exist. Android, when it
+ships, will be sideload-only with a project-owned keystore and two flavours: `local` without
+`INTERNET`, `sync` with it.
+
+---
+
+## Repository layout
+
+```
+core/                 platform-independent model, metrics, rollups, store, charts, alerts,
+                      insights, pipeline, demo machine, transfer/backup/sync
+platform-desktop/     LinuxProbe (/proc, /sys, DMI, hwmon), OshiProbe (Windows/macOS),
+                      DemoProbe, EmptyProbe, ProcessActions
+app-desktop/          AppState, Java2D design system, 17 screens, shell, tray, CLI, selftest
+assets/fonts/         Inter and JetBrains Mono (SIL Open Font License)
+packaging/            Linux tarball and .deb, RPM spec, Windows and macOS scripts, checksums
+docs/                 implementation notes, third-party licences, test evidence
+ci/                   GitHub Actions workflow, parked outside .github/workflows (see ci/README.md)
+```
+
+Why Java2D/Swing rather than Compose Multiplatform on desktop, and what that costs, is documented
+in [docs/IMPLEMENTATION-NOTES.md](docs/IMPLEMENTATION-NOTES.md). The short version: this release was
+built and verified in a headless, memory-constrained container, and Java2D lets every screen be
+painted to a PNG and inspected without a display. Compose remains the intended UI stack for the
+next major release, and the model, probes and pipeline are already UI-agnostic.
+
+---
+
+## Privacy
+
+- No analytics, no crash reporting, no phone-home, no account.
+- Remote sync is opt-in and targets storage the user configures; Pulse has no server.
+- Serial numbers, MAC addresses and machine identifiers are masked by default.
+- The Android `local` flavour has no `INTERNET` permission at all.
+
+## License
+
+Application code: MIT (see `LICENSE`). Bundled fonts: SIL Open Font License 1.1 (see
+`assets/fonts/OFL.txt`). Third-party libraries retain their own licenses; see
+`docs/THIRD-PARTY.md`.
+
+## Known limitations
+
+- Linux artifacts and the platform-independent core are built and tested in this repository's
+  container. Windows, macOS and RPM artifacts are defined by CI workflows but cannot be produced on
+  Linux aarch64; no claim is made that they have been run here.
+- The Android application is scoped for a follow-up release; no APK is attached to v1.0.0.
+- Tray integration requires a desktop session with a system tray. In headless sessions Pulse
+  deliberately paints PNGs instead of creating a window, and S17 documents that.
+- Privileged sensors (some temperatures, per-process GPU memory on Windows) require the signed
+  helper described in the plan but not shipped in v1.0.0; the UI marks those values unavailable
+  rather than guessing.
+- Absolute "bug-free" is not a claim software can make. What is claimed is the gate evidence in
+  [docs/TEST-EVIDENCE.md](docs/TEST-EVIDENCE.md): unit tests, selftest, painted-screen review and a
+  soak run, with every known defect listed.

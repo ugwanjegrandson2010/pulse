@@ -1,0 +1,159 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Core tests and headless acceptance (Linux)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Unit tests
+        run: gradle --no-daemon --console=plain :core:test
+      - name: Selftest (store, crypto, sampler, UI)
+        run: gradle --no-daemon --console=plain :app-desktop:selftest
+      - name: Paint every screen at desktop and phone sizes
+        run: gradle --no-daemon --console=plain :app-desktop:renderAll
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview-png
+          path: app-desktop/build/preview/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Fat jar
+        run: gradle --no-daemon --console=plain :app-desktop:fatJar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-jar
+          path: app-desktop/build/libs/pulse-*.jar
+          if-no-files-found: error
+
+  linux-packages:
+    name: Tarball and .deb
+    runs-on: ubuntu-24.04
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Build tarball
+        run: PULSE_GRADLE=gradle bash packaging/linux/build-tarball.sh
+      - name: Build .deb
+        run: PULSE_GRADLE=gradle bash packaging/linux/build-deb.sh
+      - name: Checksums
+        run: bash packaging/checksums.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-linux
+          path: |
+            build/dist/*.tar.gz
+            build/dist/*.deb
+            build/dist/SHA256SUMS
+          if-no-files-found: error
+
+  rpm:
+    name: RPM
+    runs-on: ubuntu-24.04
+    needs: test
+    container: fedora:41
+    steps:
+      - name: Install tools
+        run: dnf -y install git java-17-openjdk-devel rpm-build findutils tar gzip
+      - uses: actions/checkout@v4
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Build RPM
+        run: PULSE_GRADLE=gradle bash packaging/linux/build-rpm.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-rpm
+          path: build/dist/*.rpm
+          if-no-files-found: error
+
+  windows:
+    name: Windows portable / MSI
+    runs-on: windows-2022
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Build installer
+        shell: pwsh
+        run: ./packaging/windows/build-msi.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-windows
+          path: |
+            build/dist/*.msi
+            build/dist/*.zip
+          if-no-files-found: error
+
+  macos:
+    name: macOS DMG
+    runs-on: macos-14
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - name: Build DMG
+        run: bash packaging/macos/build-dmg.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pulse-macos
+          path: build/dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    name: Attach artifacts to a tag
+    runs-on: ubuntu-24.04
+    needs: [linux-packages, rpm, windows, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Recompute checksums
+        run: |
+          cd dist
+          find . -maxdepth 1 -type f ! -name 'SHA256SUMS*' -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS
+          cat SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          fail_on_unmatched_files: false

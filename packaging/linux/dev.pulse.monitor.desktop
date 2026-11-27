@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Pulse
+GenericName=System Monitor
+Comment=Hardware specifications and real-time system monitoring
+Exec=pulse
+Icon=dev.pulse.monitor
+Terminal=false
+Categories=System;Monitor;
+Keywords=system;monitor;cpu;memory;gpu;network;process;
+StartupNotify=true

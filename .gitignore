@@ -1,0 +1,17 @@
+.gradle/
+.kotlin/
+build/
+*/build/
+out/
+*.class
+*.log
+.idea/
+*.iml
+.DS_Store
+local.properties
+*.keystore
+*.jks
+pulse.db
+pulse.db-*
+preview/
+build/preview/
