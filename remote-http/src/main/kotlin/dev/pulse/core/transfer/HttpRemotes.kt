@@ -5,8 +5,6 @@ import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.nio.file.Files
-import java.nio.file.Path
 import java.security.MessageDigest
 import java.time.Duration
 import java.time.ZoneOffset
@@ -15,51 +13,16 @@ import java.time.format.DateTimeFormatter
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 
-data class RemoteObject(val name: String, val bytes: Long)
-
-/** Option C talks to storage the user already owns; Pulse never runs a server. */
-interface RemoteStore {
-    val description: String
-    fun list(prefix: String): List<RemoteObject>
-    fun put(name: String, bytes: ByteArray): Boolean
-    fun get(name: String): ByteArray?
-}
-
-/** Option B/C on a mounted volume or synced folder. */
-class FolderRemote(private val root: Path) : RemoteStore {
-    override val description: String get() = "Folder ${root.toAbsolutePath()}"
-
-    override fun list(prefix: String): List<RemoteObject> {
-        if (!Files.isDirectory(root)) return emptyList()
-        return Files.walk(root).use { stream ->
-            stream.filter { Files.isRegularFile(it) }
-                .map { root.relativize(it).toString().replace('\\', '/') }
-                .filter { it.startsWith(prefix) }
-                .map { RemoteObject(it, Files.size(root.resolve(it))) }
-                .toList()
-        }
-    }
-
-    override fun put(name: String, bytes: ByteArray): Boolean {
-        val target = root.resolve(name).normalize()
-        require(target.startsWith(root.normalize())) { "path escapes remote root" }
-        Files.createDirectories(target.parent)
-        val tmp = target.resolveSibling(target.fileName.toString() + ".part")
-        Files.write(tmp, bytes)
-        try {
-            Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING, java.nio.file.StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: Exception) {
-            Files.move(tmp, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-        }
-        return true
-    }
-
-    override fun get(name: String): ByteArray? {
-        val target = root.resolve(name).normalize()
-        if (!target.startsWith(root.normalize()) || !Files.isRegularFile(target)) return null
-        return Files.readAllBytes(target)
-    }
-}
+/**
+ * The HTTP-backed [RemoteStore] implementations.
+ *
+ * They live outside `:core` because they use `java.net.http`, which does not exist on Android.
+ * `:core` keeps the [RemoteStore] interface and the file-system implementation, so a platform
+ * that cannot run `java.net.http` simply does not depend on this module.
+ *
+ * Neither implementation is wired into a UI yet; they are here so the code has a home that does
+ * not compromise `:core`'s portability.
+ */
 
 /** WebDAV (Nextcloud, ownCloud, Synology, mailbox.de, ...). Basic auth over TLS. */
 class WebDavRemote(
@@ -94,7 +57,6 @@ class WebDavRemote(
             throw IllegalStateException("WebDAV PROPFIND returned ${resp.statusCode()}")
         }
         val out = ArrayList<RemoteObject>()
-        val regex = Regex("<[^:>]*:?href>([^<]+)</[^:>]*:?href>|<[^:>]*:?getcontentlength>([^<]+)</", RegexOption.IGNORE_CASE)
         val hrefs = Regex("<[^>]*href>([^<]+)</[^>]*href>", RegexOption.IGNORE_CASE).findAll(resp.body())
             .map { it.groupValues[1] }
             .toList()
@@ -158,7 +120,9 @@ class S3Remote(
         val keyPrefix = listOf(prefix.trim('/'), "").filter { it.isNotEmpty() }.joinToString("/")
         val query = "list-type=2&max-keys=500&prefix=${encode(keyPrefix)}"
         val resp = send("GET", keyPrefix, query, ByteArray(0))
-        if (resp.statusCode() !in 200..299) throw IllegalStateException("S3 LIST returned ${resp.statusCode()}: ${resp.body().take(200)}")
+        if (resp.statusCode() !in 200..299) {
+            throw IllegalStateException("S3 LIST returned ${resp.statusCode()}: ${String(resp.body()).take(200)}")
+        }
         val body = String(resp.body(), Charsets.UTF_8)
         val keys = Regex("<Key>([^<]+)</Key>").findAll(body).map { unescapeXml(it.groupValues[1]) }.toList()
         val sizes = Regex("<Size>(\\d+)</Size>").findAll(body).map { it.groupValues[1].toLong() }.toList()
@@ -167,7 +131,9 @@ class S3Remote(
 
     override fun put(name: String, bytes: ByteArray): Boolean {
         val resp = send("PUT", name, "", bytes)
-        if (resp.statusCode() !in 200..299) throw IllegalStateException("S3 PUT returned ${resp.statusCode()}: ${String(resp.body()).take(200)}")
+        if (resp.statusCode() !in 200..299) {
+            throw IllegalStateException("S3 PUT returned ${resp.statusCode()}: ${String(resp.body()).take(200)}")
+        }
         return true
     }
 
@@ -209,7 +175,8 @@ class S3Remote(
             .header("x-amz-content-sha256", payloadHash)
             .header("Authorization", authorization)
         if (method == "PUT") builder.header("Content-Type", "application/octet-stream")
-        val publisher = if (body.isEmpty()) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofByteArray(body)
+        val publisher =
+            if (body.isEmpty()) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.ofByteArray(body)
         return client.send(builder.method(method, publisher).build(), HttpResponse.BodyHandlers.ofByteArray())
     }
 

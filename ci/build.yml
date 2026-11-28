@@ -24,7 +24,7 @@ jobs:
         with:
           gradle-version: "8.13"
       - name: Unit tests
-        run: gradle --no-daemon --console=plain :core:test
+        run: gradle --no-daemon --console=plain :core:test :store-jdbc:test :remote-http:test
       - name: Selftest (store, crypto, sampler, UI)
         run: gradle --no-daemon --console=plain :app-desktop:selftest
       - name: Paint every screen at desktop and phone sizes

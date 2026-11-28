@@ -5,13 +5,19 @@ JDK 17.0.21, 4 cores, ~3.8 GB RAM, no display) against the tree that was tagged 
 Nothing here is quoted from a run that did not happen, and no artifact is claimed that was not
 produced on this host.
 
-## 1. Unit and property tests — `:core:test`
+## 1. Unit and property tests
 
-**23 / 23 passed.** Areas covered: ring buffer and down-sampling, rate meters across sleep,
-rollup bucket weighting and chunk padding, axis scaling, alert windows and hysteresis, insight
-evidence rules, SQLite round-trip and merge, retention pruning, origin namespacing between
-devices, folder remote push/pull, encrypted bundle round-trip and wrong-key rejection, segment
-tamper detection, zip-slip rejection, and formatting (every number carries a unit and a NBSP).
+**32 tests across three modules, all passing.**
+
+| Module | Result | Covers |
+| --- | --- | --- |
+| `:core:test` | **23 / 23** | ring buffer and down-sampling, rate meters across sleep, rollup bucket weighting and chunk padding, axis scaling, alert windows and hysteresis, insight evidence rules, formatting (every number carries a unit and a NBSP), and the in-memory `Store` (`MemoryStoreTest`, 9 tests) |
+| `:store-jdbc:test` | **9 / 9** | SQLite round-trip and merge, retention pruning, origin namespacing between devices, folder remote push/pull, encrypted bundle round-trip and wrong-key rejection, segment tamper detection, zip-slip rejection |
+| `:remote-http:test` | compiles | no tests: the WebDAV/S3 remotes are unwired and there are no network fixtures here |
+
+The storage tests moved from `:core` to `:store-jdbc` when the JDBC implementation did (§7); the
+in-memory `MemoryStore` added to `:core` replaces them there one-for-one, which is why `:core`
+still totals 23.
 
 Notable regression test added in this release, `repeatedFlushKeepsEveryEarlierBucket`:
 
@@ -310,7 +316,36 @@ matching the hash **before** publishing the release. A published tag that is wro
 corrected rather than left as a mismatch — but out loud, because moving a published tag breaks
 anyone who already fetched it.
 
-## 8. Known defects
+## 8. Storage seam and the Android module
+
+`:core` no longer depends on a JDBC driver, and no longer uses `java.net.http` — the two things
+Android cannot provide. Storage is expressed as the `Store` interface, and the two JVM-only
+concerns live in their own modules:
+
+| Change | Evidence |
+| --- | --- |
+| `:core` has no JDBC: no `java.sql` import and no `sqlite-jdbc` dependency | `grep -rl java.sql core/src` → nothing |
+| `:core` has no `java.net.http` (which Android lacks) | `grep -rl java.net.http core/src` → nothing |
+| `:store-jdbc` holds `SqliteStore`, which implements `Store` | `:store-jdbc:test` passes (the moved `StorageAndTransferTest`) |
+| `:remote-http` holds the WebDAV and S3 remotes | `:remote-http:test` passes |
+| `SyncEngine` and `ProcessActions` depend on `Store`, not `SqliteStore` | `:app-desktop:selftest` passes |
+| `MemoryStore` implements `Store` in memory, for Android and for tests | `MemoryStoreTest` passes in `:core:test` |
+
+The Android app is a standalone Gradle build under `android/`. **It has never been compiled.**
+This host has no Android SDK, and `aapt2` — which AGP runs to compile resources — has no aarch64
+Linux build. Verified against Google's Maven: the `linux`, `osx` and `windows` classifiers return
+HTTP 200 while `linux-aarch64` returns 404, and Ubuntu's `android-sdk-build-tools` depends on
+`aapt`, `aidl`, `apksigner` and `zipalign` rather than `aapt2`. There is also no device or emulator
+here. So **no APK is built, attached or claimed**; the Kotlin exists to be reviewed, and to be
+compiled on a host that has the SDK. See [docs/ANDROID.md](ANDROID.md).
+
+What the module does contain: a Compose Overview screen over the shared `MonitorPipeline`, an
+`/proc` + `BatteryManager` probe, and the two flavours the plan promised — `local` with no
+permissions at all, and `sync` with `INTERNET`, declared in a flavour manifest so the merge is
+genuinely additive. `ci/android.yml` (parked, `actionlint`-clean) builds both APKs and asserts
+that the `local` APK declares no permissions.
+
+## 9. Known defects
 
 Absolute "bug-free" is not a claim software can make. Open items for v1.0.x:
 

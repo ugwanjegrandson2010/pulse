@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Pulse</string>
+    <string name="app_tagline">Hardware and real-time system monitor</string>
+</resources>

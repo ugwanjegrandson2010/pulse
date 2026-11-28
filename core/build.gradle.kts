@@ -10,7 +10,7 @@ kotlin {
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
-    implementation("org.xerial:sqlite-jdbc:3.49.1.0")
+    // No JDBC driver here: :core talks to the Store interface, and :store-jdbc supplies SQLite.
 
     testImplementation(kotlin("test"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.11.4")

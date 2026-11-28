@@ -30,4 +30,26 @@ or paste the file into the Actions tab in the web UI.
 | `macos` | macos-15 and macos-15-intel | Native DMGs, each mounted and tested with its bundled launcher |
 | `release` | ubuntu-24.04 | collects artifacts on a `v*` tag |
 
-Android is intentionally absent: the Android module is not part of v1.0.0.
+Android is intentionally absent from `build.yml`: the Android app is a separate standalone build
+under `android/`, and `android.yml` (also parked here) builds it on a runner that has the SDK.
+Neither file is part of the root Gradle build.
+
+## The Android workflow
+
+`android.yml` builds both flavours and proves the `local` one is private.
+
+| Job | Runner | Produces |
+| --- | --- | --- |
+| `android` | ubuntu-24.04 | `localDebug` and `syncDebug` APKs, plus a check that the `local` APK declares no permissions |
+
+Enable it the same way:
+
+```sh
+mkdir -p .github/workflows
+git mv ci/android.yml .github/workflows/android.yml
+git commit -m "ci: enable the android workflow" && git push
+```
+
+The first run is expected to find compile errors: the module has never been through a compiler.
+Fixing them is the point of the workflow. See `docs/ANDROID.md` for why it cannot be built in
+this repository's own container.

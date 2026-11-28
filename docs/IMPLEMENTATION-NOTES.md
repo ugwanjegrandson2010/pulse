@@ -132,8 +132,10 @@ working in this release.
 
 - The RPM was installed and tested on Linux ARM64. Windows packages were checked on Linux;
   Windows installation and native macOS packaging still need their target operating systems.
-- Android is not in this release. The plan's two-flavour design (`local` without `INTERNET`,
-  `sync` with it) is preserved for the follow-up.
+- Android is a standalone build in `android/` (not part of the root Gradle build). It declares two
+  flavours — `local` with no `INTERNET` permission and `sync` with it — and reuses `:core` through
+  the `Store` contract. Its Kotlin has never been compiled on this host: there is no Android SDK
+  and no aarch64 `aapt2`, so no APK exists. See `docs/ANDROID.md`.
 - The HTTP remote store implementation is defined by the interface but not wired into the UI.
 - Some Linux sensors need root or a helper; they render as unavailable.
 - Motion is frame-synchronous rather than spring-based; beauty is carried by layout, colour and

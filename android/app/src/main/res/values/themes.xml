@@ -1,0 +1,11 @@
+<resources>
+    <!--
+      Compose supplies the real styling; this only needs to be a no-action-bar theme so the
+      Activity has no platform title bar above the Compose surface.
+    -->
+    <style name="Theme.Pulse" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#FF07080C</item>
+        <item name="android:statusBarColor">#FF07080C</item>
+        <item name="android:navigationBarColor">#FF07080C</item>
+    </style>
+</resources>
