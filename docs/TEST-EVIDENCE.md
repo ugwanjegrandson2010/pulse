@@ -173,6 +173,25 @@ pinned sources were fetched from the `v1.0.0` tag and every `sha256sums` entry p
 The resulting package's `opt/pulse/pulse.jar` again hashes to `9251188a…061603`. Submitting to
 the AUR itself needs the maintainer's AUR account and SSH key and is not automated here.
 
+### 6c. The published repositories work over HTTPS
+
+The `gh-pages` tree is live at <https://ugwanjegrandson2010.github.io/pulse/> (repository key
+fingerprint `5BBAED65A236107B2120C054E554F3BA9BB0528B`). It was verified with the real clients
+against the public URLs, not against the local build:
+
+* **apt:** `apt-get update` fetched and **verified `InRelease`** over HTTPS, `apt-cache policy
+  pulse` resolved `1.0.0` from the published `Packages` index, and `apt-get download pulse`
+  produced a `.deb` hashing to `7aa5567f…800923` — the released artifact.
+* **pacman:** `pacman -Sy` synced and **verified the signed `pulse.db`**, `pacman -Si` reported
+  `pulse-monitor-bin 1.0.0-1 any` with `Depends On: java-runtime>=17`, and `pacman -Sw`
+  downloaded the package with `checking package integrity...` passing. The fetched package hashes
+  to `95b5344e…a81483` (identical to the locally built one) and its `opt/pulse/pulse.jar` hashes
+  to `9251188a…061603` — the released jar.
+
+Every file the two clients fetched was served by GitHub Pages with HTTP 200, including the
+extension-less `pulse.db` / `pulse.db.sig` names that pacman requests.
+
+
 * **No physical desktop session.** Offscreen painting and Xvfb cover rendering and Linux
   window startup, not system tray integration or interactive tests on each target OS.
 * **`cpu.total.pct` is unavailable in this container** — its `/proc/stat` does not advance

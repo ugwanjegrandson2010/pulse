@@ -78,6 +78,10 @@ This is the gate, and it uses the real clients rather than inspecting files:
 `--assume-installed java-runtime=17` stands in for the JDK a real Arch box has; without it pacman
 is right to refuse the transaction, and the gate would be measuring an empty test root.
 
+The same gates can be pointed at the published URLs by setting the apt `deb` line and the pacman
+`Server` to `https://ugwanjegrandson2010.github.io/pulse/…`; `docs/TEST-EVIDENCE.md` §6c records
+that run against the live site.
+
 ## Publishing
 
 ```sh
