@@ -194,6 +194,14 @@ extension-less `pulse.db` / `pulse.db.sig` names that pacman requests.
 
 * **No physical desktop session.** Offscreen painting and Xvfb cover rendering and Linux
   window startup, not system tray integration or interactive tests on each target OS.
+
+* **Tag vs. build commit (recorded, not hidden).** The `v1.0.0` tag points at `74e072c`, but the
+  released assets were built from `96027d3` — the first commit that contains the full packaging
+  matrix (`packaging/windows/build-exe.sh`, `packaging/windows/pulse.nsi`, the license-embedding
+  `fatJar`, the `.deb`/`.rpm`/tarball fixes and the headless-acceptance fix). The tag is left as
+  published rather than force-moved, since moving a published tag breaks anyone who already
+  fetched it; `96027d3` (or later commits that do not include the TUI branch) is the true source
+  of the v1.0.0 assets. Re-tagging is a deliberate, reversible decision for the maintainer.
 * **`cpu.total.pct` is unavailable in this container** — its `/proc/stat` does not advance
   between reads, so a delta-based CPU percentage cannot be computed. The soak reports this as a
   `note` instead of failing, and the probe reports the metric as unavailable rather than
