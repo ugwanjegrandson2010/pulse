@@ -1,5 +1,5 @@
 Name:           pulse
-Version:        1.0.0
+Version:        1.1.0
 Release:        1%{?dist}
 Summary:        Hardware inspector and real-time system monitor
 License:        MIT
@@ -53,6 +53,14 @@ install -m 0644 %{SOURCE2} %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/d
 %{_datadir}/icons/hicolor/scalable/apps/dev.pulse.monitor.svg
 
 %changelog
+* Sat Nov 28 2026 Pulse maintainers <maintainers@pulse.invalid> - 1.1.0-1
+- Headless terminal interface (`pulse --tui`): six screens over the same pipeline,
+  auto-selected when there is no display; 14-check selftest.
+- Portable core: the SQLite store and the HTTP remotes moved into their own
+  modules, so `:core` no longer needs JDBC or java.net.http.
+- Demo mode no longer writes synthetic samples into real history.
+- Signed apt and pacman repositories, plus an AUR PKGBUILD.
+
 * Thu Nov 26 2026 Pulse maintainers <maintainers@pulse.invalid> - 1.0.0-1
 - First release: hardware specifications, real-time monitoring, local history,
   process inspection, insights, alerts, backup and folder sync.

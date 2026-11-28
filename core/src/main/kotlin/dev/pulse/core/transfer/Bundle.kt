@@ -23,7 +23,7 @@ data class BundleEntry(
 data class BundleManifest(
     val format: String = "pulse.bundle",
     val schema: Int = 1,
-    val app: String = "1.0.0",
+    val app: String = "1.1.0",
     val device: String,
     val createdAt: Long,
     val origin: String = "local",

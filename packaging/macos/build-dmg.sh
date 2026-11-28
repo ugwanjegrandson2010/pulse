@@ -14,7 +14,7 @@ esac
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
-VERSION="${PULSE_VERSION:-1.0.0}"
+VERSION="${PULSE_VERSION:-1.1.0}"
 DIST="$ROOT/build/dist"
 GRADLE="${PULSE_GRADLE:-gradle}"
 if [ -z "${PULSE_PACKAGE_JAR:-}" ]; then

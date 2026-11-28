@@ -5,10 +5,13 @@ machine is made of, what it is doing right now, and what it did over the last th
 single desktop application written in Kotlin, with a deliberately small dependency surface and no
 telemetry of its own.
 
-> **Release status — v1.0.0, desktop first.** The Linux, Windows and macOS builds share one jar.
-> Android is a separate, later artifact and is not part of this release. See
-> [Known limitations](#known-limitations), [docs/IMPLEMENTATION-NOTES.md](docs/IMPLEMENTATION-NOTES.md)
-> and the gate results in [docs/TEST-EVIDENCE.md](docs/TEST-EVIDENCE.md).
+> **Release status — v1.1.0.** Adds the headless terminal interface (`pulse --tui`) and makes
+> `:core` portable, so the Android build shares the same pipeline. The Linux, Windows and macOS
+> builds share one jar. The Android app is built by the workflow parked in `ci/android.yml`, on a
+> runner that has the Android SDK — see [docs/ANDROID.md](docs/ANDROID.md) for what is and is not
+> verified. See [Known limitations](#known-limitations),
+> [docs/IMPLEMENTATION-NOTES.md](docs/IMPLEMENTATION-NOTES.md) and the gate results in
+> [docs/TEST-EVIDENCE.md](docs/TEST-EVIDENCE.md).
 
 ---
 
@@ -95,20 +98,20 @@ gradle :app-desktop:run
 
 # self-contained jar (also produced by `gradle build`)
 gradle :app-desktop:fatJar
-java -jar app-desktop/build/libs/pulse-1.0.0.jar
+java -jar app-desktop/build/libs/pulse-1.1.0.jar
 
 # deterministic demo machine, useful without real hardware
-java -jar app-desktop/build/libs/pulse-1.0.0.jar --demo gaming
+java -jar app-desktop/build/libs/pulse-1.1.0.jar --demo gaming
 
 # headless acceptance harness: paints every screen at 1440x900 and 390x844, dark and light
-java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.0.0.jar \
+java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.1.0.jar \
      --headless-preview build/preview
 
 # store/crypto/sampler/UI acceptance checks
-java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.0.0.jar --selftest
+java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.1.0.jar --selftest
 
 # release gate: sample the real machine at 1 Hz, report tick drift, cost, history and heap
-java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.0.0.jar --soak 120
+java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.1.0.jar --soak 120
 ```
 
 CLI flags: `--demo [id]`, `--theme dark|light`, `--data <dir>`, `--selftest`, `--soak [seconds]`,
@@ -151,7 +154,7 @@ sudo pacman -Sy pulse-monitor-bin
 An Arch User Repository package (`pulse-monitor-bin`) is prepared in `packaging/aur/`; its AUR
 submission is pending a maintainer account. Fedora/RHEL (`.rpm`), the portable jar and the
 Windows `.exe`/`.zip` are on the
-[release page](https://github.com/ugwanjegrandson2010/pulse/releases/tag/v1.0.0). How the
+[release page](https://github.com/ugwanjegrandson2010/pulse/releases/tag/v1.1.0). How the
 repositories are built, signed and verified is in [docs/PACKAGING.md](docs/PACKAGING.md).
 
 ---
@@ -160,12 +163,12 @@ repositories are built, signed and verified is in [docs/PACKAGING.md](docs/PACKA
 
 | Artifact | How it is produced | Where it is built |
 | --- | --- | --- |
-| `pulse-1.0.0.jar` | `gradle :app-desktop:fatJar` | Any OS with JDK 17 |
-| `pulse-1.0.0-linux-<arch>.tar.gz` | `packaging/linux/build-tarball.sh` | Linux (`x64` or `arm64`) |
-| `pulse_1.0.0_<arch>.deb` | `packaging/linux/build-deb.sh` | Debian/Ubuntu (`amd64` or `arm64`) |
-| `pulse-1.0.0-1.noarch.rpm` | `packaging/linux/build-rpm.sh` + `rpmbuild` | Any host with `rpmbuild`; Fedora/RHEL in CI |
-| `Pulse-1.0.0-windows-x64.exe` + `pulse-1.0.0-windows-x64.zip` | `packaging/windows/build-exe.sh` + NSIS | Any host with `makensis` and `7z`; bundles Temurin 17 x64 |
-| `Pulse-1.0.0-macos-arm64.dmg`, `Pulse-1.0.0-macos-x64.dmg` | `packaging/macos/build-dmg.sh` | macOS only, on Apple Silicon and Intel respectively |
+| `pulse-1.1.0.jar` | `gradle :app-desktop:fatJar` | Any OS with JDK 17 |
+| `pulse-1.1.0-linux-<arch>.tar.gz` | `packaging/linux/build-tarball.sh` | Linux (`x64` or `arm64`) |
+| `pulse_1.1.0_<arch>.deb` | `packaging/linux/build-deb.sh` | Debian/Ubuntu (`amd64` or `arm64`) |
+| `pulse-1.1.0-1.noarch.rpm` | `packaging/linux/build-rpm.sh` + `rpmbuild` | Any host with `rpmbuild`; Fedora/RHEL in CI |
+| `Pulse-1.1.0-windows-x64.exe` + `pulse-1.1.0-windows-x64.zip` | `packaging/windows/build-exe.sh` + NSIS | Any host with `makensis` and `7z`; bundles Temurin 17 x64 |
+| `Pulse-1.1.0-macos-arm64.dmg`, `Pulse-1.1.0-macos-x64.dmg` | `packaging/macos/build-dmg.sh` | macOS only, on Apple Silicon and Intel respectively |
 | Windows `.msi` | `packaging/windows/build-msi.ps1` + WiX | Windows (optional; not a release asset) |
 | Android `.apk` | `android/` (standalone Gradle build) | Written, **not built**: needs the Android SDK and an x86_64 `aapt2`, neither of which exists on this host. See `docs/ANDROID.md`. |
 | `SHA256SUMS` | `packaging/checksums.sh` | Any OS |
@@ -174,7 +177,7 @@ repositories are built, signed and verified is in [docs/PACKAGING.md](docs/PACKA
 | AUR `PKGBUILD` | `packaging/aur/pulse-monitor-bin/` | Any host with `makepkg` |
 | repository verification | `packaging/repo/verify-repos.sh` | Any host with both clients |
 
-Desktop v1.0.0 binaries are **not code-signed** — there are no signing certificates yet. Integrity
+Desktop v1.1.0 binaries are **not code-signed** — there are no signing certificates yet. Integrity
 comes from the `SHA256SUMS` manifest, and for the `.deb` and Arch packages from the signed
 repositories above. Code signing and notarisation are deliberately deferred. Android, when it
 ships, will be sideload-only with a project-owned keystore and two flavours: `local` without

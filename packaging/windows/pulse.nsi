@@ -8,11 +8,11 @@
 ; Windows — no Windows host needed.
 ;
 ; Per-user install (no admin), Modern UI, optional desktop shortcut, registered
-; in Installed Apps, with an uninstaller. Unsigned in v1.0.0: SmartScreen shows
+; in Installed Apps, with an uninstaller. Unsigned in v1.1.0: SmartScreen shows
 ; "More info -> Run anyway" until a code-signing certificate exists.
 
 !ifndef PULSE_VERSION
-  !define PULSE_VERSION "1.0.0"
+  !define PULSE_VERSION "1.1.0"
 !endif
 
 !include "pulse-flags.nsh"

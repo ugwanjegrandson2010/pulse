@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 GRADLE="${PULSE_GRADLE:-gradle}"
-VERSION="${PULSE_VERSION:-1.0.0}"
+VERSION="${PULSE_VERSION:-1.1.0}"
 MACHINE="$(uname -m)"
 case "$MACHINE" in
   x86_64|amd64) DEB_ARCH="amd64" ;;

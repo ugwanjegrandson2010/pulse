@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Writes SHA256SUMS for every distributable in build/dist, plus a GPG signature
-# when PULSE_GPG_KEY is set. The manifest is the integrity signal for unsigned
-# v1.0.0 builds.
+# when PULSE_GPG_KEY is set. The manifest is the integrity signal for the
+# desktop builds, which are not code-signed.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -9,7 +9,7 @@ DIST="${1:-$ROOT/build/dist}"
 cd "$DIST"
 
 shopt -s nullglob
-FILES=(*.jar *.tar.gz *.deb *.rpm *.msi *.exe *.dmg *.zip)
+FILES=(*.jar *.tar.gz *.deb *.rpm *.msi *.exe *.dmg *.zip *.apk)
 if [ ${#FILES[@]} -eq 0 ]; then
   echo "no artifacts in $DIST" >&2
   exit 1

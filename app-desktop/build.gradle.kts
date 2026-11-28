@@ -26,7 +26,7 @@ sourceSets["main"].resources.srcDir("../assets")
 
 /** Self-contained jar: one file runs on any desktop JRE 17+. */
 val fatJar by tasks.registering(Jar::class) {
-    archiveFileName.set("pulse-1.0.0.jar")
+    archiveFileName.set("pulse-1.1.0.jar")
     isPreserveFileTimestamps = false
     isReproducibleFileOrder = true
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
@@ -34,7 +34,7 @@ val fatJar by tasks.registering(Jar::class) {
         attributes(
             "Main-Class" to "dev.pulse.app.MainKt",
             "Implementation-Title" to "Pulse",
-            "Implementation-Version" to "1.0.0"
+            "Implementation-Version" to "1.1.0"
         )
     }
     from(sourceSets.main.get().output)

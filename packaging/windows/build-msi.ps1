@@ -4,13 +4,13 @@
 #
 # jpackage needs WiX 3.x on PATH for --type msi. When WiX is missing the script
 # falls back to a portable app-image zip, which is still a runnable artifact.
-# The MSI is unsigned in v1.0.0; sign it after building if a certificate exists.
+# The MSI is unsigned in v1.1.0; sign it after building if a certificate exists.
 
 $ErrorActionPreference = "Stop"
 $root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Set-Location $root
 
-$version = if ($env:PULSE_VERSION) { $env:PULSE_VERSION } else { "1.0.0" }
+$version = if ($env:PULSE_VERSION) { $env:PULSE_VERSION } else { "1.1.0" }
 $dist = Join-Path $root "build\dist"
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
 

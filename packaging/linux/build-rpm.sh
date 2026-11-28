@@ -7,7 +7,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 GRADLE="${PULSE_GRADLE:-gradle}"
-VERSION="${PULSE_VERSION:-1.0.0}"
+VERSION="${PULSE_VERSION:-1.1.0}"
 TOPDIR="${PULSE_RPM_TOPDIR:-$ROOT/build/rpm}"
 
 command -v rpmbuild >/dev/null 2>&1 || { echo "rpmbuild is required (dnf install rpm-build)" >&2; exit 1; }

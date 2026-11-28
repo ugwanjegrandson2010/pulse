@@ -3,7 +3,7 @@
 # Nothing is compiled here; the jar is byte-for-byte the released artifact, and the launcher,
 # desktop entry and icon are fetched from the same release tag.
 pkgname=pulse-monitor-bin
-pkgver=1.0.0
+pkgver=1.1.0
 pkgrel=1
 pkgdesc="Hardware inspector and real-time system monitor (platform-independent jar)"
 arch=('any')

@@ -7,7 +7,7 @@
 set -euo pipefail
 
 PULSE_REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-PULSE_VERSION="${PULSE_VERSION:-1.0.0}"
+PULSE_VERSION="${PULSE_VERSION:-1.1.0}"
 PULSE_PKGREL="${PULSE_PKGREL:-1}"
 PULSE_NAME="pulse-monitor-bin"
 PULSE_URL="https://github.com/ugwanjegrandson2010/pulse"

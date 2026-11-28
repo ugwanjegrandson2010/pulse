@@ -64,7 +64,7 @@ import javax.swing.Timer
 import kotlin.math.max
 import kotlin.system.exitProcess
 
-private const val VERSION = "1.0.0"
+private const val VERSION = "1.1.0"
 
 fun main(args: Array<String>) {
     val opts = Options.parse(args)

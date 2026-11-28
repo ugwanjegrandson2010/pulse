@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
 export PULSE_GRADLE="${PULSE_GRADLE:-gradle}"
-export PULSE_VERSION="${PULSE_VERSION:-1.0.0}"
+export PULSE_VERSION="${PULSE_VERSION:-1.1.0}"
 "$PULSE_GRADLE" --no-daemon --console=plain :app-desktop:fatJar
 export PULSE_PACKAGE_JAR="$ROOT/app-desktop/build/libs/pulse-$PULSE_VERSION.jar"
 test -f "$PULSE_PACKAGE_JAR"
