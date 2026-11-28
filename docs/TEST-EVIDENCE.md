@@ -195,13 +195,9 @@ extension-less `pulse.db` / `pulse.db.sig` names that pacman requests.
 * **No physical desktop session.** Offscreen painting and Xvfb cover rendering and Linux
   window startup, not system tray integration or interactive tests on each target OS.
 
-* **Tag vs. build commit (recorded, not hidden).** The `v1.0.0` tag points at `74e072c`, but the
-  released assets were built from `96027d3` — the first commit that contains the full packaging
-  matrix (`packaging/windows/build-exe.sh`, `packaging/windows/pulse.nsi`, the license-embedding
-  `fatJar`, the `.deb`/`.rpm`/tarball fixes and the headless-acceptance fix). The tag is left as
-  published rather than force-moved, since moving a published tag breaks anyone who already
-  fetched it; `96027d3` (or later commits that do not include the TUI branch) is the true source
-  of the v1.0.0 assets. Re-tagging is a deliberate, reversible decision for the maintainer.
+* **Tag vs. build commit — corrected.** The `v1.0.0` tag first pointed at `74e072c`, while the
+  released assets were built from `96027d3`. The tag now points at `96027d3`, proven by rebuilding
+  the fat jar from that commit and matching the released hash. See §9.
 * **`cpu.total.pct` is unavailable in this container** — its `/proc/stat` does not advance
   between reads, so a delta-based CPU percentage cannot be computed. The soak reports this as a
   `note` instead of failing, and the probe reports the metric as unavailable rather than
@@ -210,7 +206,38 @@ extension-less `pulse.db` / `pulse.db.sig` names that pacman requests.
   `.github/workflows/` because the publishing token lacks the `workflow` scope; see
   `ci/README.md` for the two-command re-enable.
 
-## 7. Known defects
+## 7. The release pattern, and the v1.0.0 correction
+
+`v1.0.0` was first tagged at `74e072c`, but the released assets were built from `96027d3` — the
+first commit that contains the packaging matrix (`packaging/windows/build-exe.sh`,
+`packaging/windows/pulse.nsi`), the license-embedding `fatJar` and the headless-acceptance fix.
+`git checkout v1.0.0` therefore did not reproduce the release.
+
+The tag now points at `96027d3`, and the correspondence was proven rather than assumed: the commit
+was checked out into a clean worktree, the fat jar was rebuilt from it, and its SHA-256 was
+compared with the released `SHA256SUMS`.
+
+```text
+$ git worktree add --detach /tmp/pulse-v100 96027d3
+$ (cd /tmp/pulse-v100 && gradle --no-daemon :app-desktop:fatJar)
+BUILD SUCCESSFUL in 12m 42s
+$ sha256sum /tmp/pulse-v100/app-desktop/build/libs/pulse-1.0.0.jar
+9251188a90df646e9b5ce7cd663efe20372063c0450f1650fc0866668b061603  pulse-1.0.0.jar
+$ grep ' pulse-1.0.0.jar' build/dist/SHA256SUMS
+9251188a90df646e9b5ce7cd663efe20372063c0450f1650fc0866668b061603  pulse-1.0.0.jar
+```
+
+Byte-for-byte identical (24,501,812 bytes), so `96027d3` is the build commit and the tag was the
+thing that was wrong. The release assets were not touched — only the tag moved, and all seven are
+still attached.
+
+**What this changes going forward.** `docs/PACKAGING.md` → *Release pattern* now makes two things
+explicit: tag the commit the artifacts were built from, and prove it by rebuilding the fat jar and
+matching the hash **before** publishing the release. A published tag that is wrong should be
+corrected rather than left as a mismatch — but out loud, because moving a published tag breaks
+anyone who already fetched it.
+
+## 8. Known defects
 
 Absolute "bug-free" is not a claim software can make. Open items for v1.0.x:
 

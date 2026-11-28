@@ -108,7 +108,12 @@ Submitting to the AUR requires the maintainer's AUR account and SSH key; that st
 automated here. Until then, the package builds locally with `makepkg` (verified — see
 `docs/TEST-EVIDENCE.md`).
 
-## Release checklist
+## Release pattern
+
+A release tag must point at the commit its artifacts were built from. Otherwise
+`git checkout <tag>` does not reproduce the release, and nobody — including us — can re-verify it
+later. v1.0.0 initially got this wrong; the correction and its proof are in
+`docs/TEST-EVIDENCE.md` §9.
 
 1. `PULSE_VERSION=<ver> packaging/build-all.sh` → all artifacts in `build/dist/`.
 2. `packaging/checksums.sh` → `SHA256SUMS`.
@@ -116,4 +121,23 @@ automated here. Until then, the package builds locally with `makepkg` (verified 
 4. `packaging/repo/build-arch-repo.sh && packaging/repo/build-apt-repo.sh`.
 5. `packaging/repo/verify-repos.sh` → `REPO VERIFY PASS`.
 6. `packaging/repo/publish-pages.sh`.
-7. Tag the commit, attach every artifact and `SHA256SUMS` to the GitHub release.
+7. Commit the tree the artifacts were built from, then tag **that commit**:
+   `git tag -a v<ver> -m "Pulse <ver>"`.
+8. **Prove the tag reproduces the release before publishing it.** In a clean worktree at the tag,
+   rebuild the fat jar and compare its SHA-256 with `build/dist/SHA256SUMS`:
+
+   ```sh
+   git worktree add --detach /tmp/pulse-verify v<ver>
+   (cd /tmp/pulse-verify && gradle --no-daemon :app-desktop:fatJar)
+   sha256sum /tmp/pulse-verify/app-desktop/build/libs/pulse-<ver>.jar
+   grep ' pulse-<ver>.jar' build/dist/SHA256SUMS
+   git worktree remove --force /tmp/pulse-verify
+   ```
+
+   The fat jar is built reproducibly (`isPreserveFileTimestamps = false`,
+   `isReproducibleFileOrder = true`), so the two hashes must match. If they differ, the tag is
+   wrong, not the artifact.
+9. Attach every artifact and `SHA256SUMS` to the GitHub release for that tag.
+
+If a tag has already been published and is wrong, correct it rather than leaving the mismatch —
+but say so out loud, because moving a published tag breaks anyone who already fetched it.
