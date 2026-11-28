@@ -23,7 +23,7 @@ It exists because the soak run below found a real defect — see §4.
 
 ## 2. Headless acceptance — `:app-desktop:selftest`
 
-**10 / 10 checks passed** (`SELFTEST PASS · 10 checks`):
+**14 / 14 checks passed** (`SELFTEST PASS · 14 checks · 48,746 ms`):
 
 | Check | What it proves |
 | --- | --- |
@@ -37,6 +37,26 @@ It exists because the soak run below found a real defect — see §4.
 | formatting always carries a unit and NBSP | no bare numbers anywhere in the UI |
 | command palette finds screens and actions | palette index matches the 17-screen set |
 | every screen paints without exception | all 17 screens at 1440×900 and 390×844, dark + light |
+| TUI renders every screen at five terminal sizes | header at 120×40 … 44×12; below 60×18 it says "too small" |
+| TUI renders an empty series as n/a, never as zero | an empty series is never drawn as `0.0 %` |
+| TUI key decoder handles arrows, split escapes and UTF-8 | CSI/SS3, ESC split across reads, lone Esc, multi-byte UTF-8, Ctrl-C |
+| TUI process filter, sort and kill guard | filter via the real prompt, memory sort descending, pid 1 refused |
+
+### 2a. Defects the TUI checks found
+
+The four TUI checks caught two real decoder defects before the interface was committed:
+
+1. **A lone `Esc` was consumed twice.** `parseEsc` both mutated the pending buffer *and*
+   returned a byte count, so `parse` trimmed twice and a lone Esc threw
+   `IllegalArgumentException: 1 > 0`. Fixed by making `parseEsc` pure — it only reports how many
+   bytes a sequence used, and `parse` trims exactly once.
+2. **All non-ASCII input was dropped.** `if (b < 0x20)` compared a signed `Byte` against an
+   `Int`, so every byte with the high bit set — the whole of UTF-8 beyond ASCII — was treated as
+   a control byte and skipped: typing `café` into the filter produced `caf`. Fixed with an
+   unsigned comparison, `(b.toInt() and 0xFF) < 0x20`; the check now asserts the round-trip.
+
+Both were found by the check that was written to exercise exactly this surface, and both would
+have been invisible in a quick manual smoke test.
 
 ## 3. Release gate — `pulse --soak 120`
 
@@ -99,6 +119,7 @@ The first soak runs failed, and the failures were real:
    `Options.parse` now forces headless for those modes (a GUI launch is unaffected: `startGui`
    already refuses headless with a friendly message). Re-verified from the rebuilt package:
    `rpm -e pulse && rpm -i … && pulse --selftest` → `SELFTEST PASS · 10 checks`, exit 0.
+   (v1.0.0 ran 10 checks; this branch adds four TUI checks for 14 — see §2.)
 
 ## 5. Painted-screen review
 
@@ -107,12 +128,64 @@ and light: **84 PNGs** into `app-desktop/build/preview/`. Each was read back and
 chart gutters, legend alignment, footers, button rows and the phone bottom navigation were
 corrected in three repair passes until no label clipped, overlapped or ran off a card.
 
+## 5a. Terminal interface (`pulse --tui`)
+
+The TUI was exercised through a real PTY with `script(1)` — the only way to reach the
+escape-sequence and raw-mode paths a unit test cannot. Commands and results:
+
+| Command (inside `script -qec`) | Result |
+| --- | --- |
+| `stty cols 80 rows 24; java -jar pulse-1.0.0.jar --demo dev --tui --frames 4` | exit 0; all six tab names present |
+| `stty cols 120 rows 30; … --tui --frames 4` | exit 0; all six tab names present |
+| `… --tui --color 16 --frames 3` | exit 0 |
+| `… --tui --color mono --frames 3` | exit 0 |
+| `java -jar … --tui --frames 2 < /dev/null` (no PTY) | exit 0; prints `pulse --tui: dumb terminal — rendering without keyboard input` and renders |
+| `env -u TERM -u COLORTERM java -jar … --tui --frames 1` | exit 0 |
+
+A rendered 120×30 Overview frame (ANSI stripped): the demo machine's four cards each carry a
+sparkline and a current value, then the coverage strip, the tab bar and the hint row.
+
+```text
+ ╭ CPU ──────────────────────────╮ ╭ Memory ───────────────────────╮
+ │ 35.6 %                    3s │ │ 62.2 %                    3s │
+ │ ·························▃▃▃ │ │ ·························▅▅▅ │
+ │ avg 34 % · max 36 % · last 3 s │ │ avg 62 % · max 62 % · last 3 s │
+ ╰───────────────────────────────╯ ╰───────────────────────────────╯
+ ╭ Network I/O ──────────────────╮ ╭ Root volume ──────────────────╮
+ │ 780.6 MB/s                3s │ │ 68.4 %                    3s │
+ ╰───────────────────────────────╯ ╰───────────────────────────────╯
+ Coverage 97 % · 137 series · 4 unavailable · 0 errored · demo machine
+ atlas · Demo · Developer workstation
+  1 Overview   2 Metrics   3 Processes   4 Hardware   5 History   6 Help    1.0 s │ Demo · Developer workstation
+ 1-6 screens · Tab next · ←→ screen · p pause · r rate · t theme · ? help · q quit
+```
+
+**A layout defect the PTY run found.** The first run at the default 80×24 terminal printed only
+`Overview`, `Metrics` and `Processes`: the right-aligned header status (`1.0 s │ <probe note>`)
+was drawn over the tab bar and hid the last three screens. The tab bar is primary navigation, so
+it now wins — the right-hand status is only drawn when it cannot collide with it, and the
+selftest asserts every tab title is present at 80 columns and wider.
+
+**Demo mode no longer touches real history.** Demo samples are synthetic, so neither front-end
+writes them to the local store any more; the TUI builds no rollup pipeline in demo mode and the
+History screen says the demo machine's history is not recorded. Two ~75 s runs (long enough to
+pass the 60 s flush) with `--data` pointed at fresh directories:
+
+```text
+demo (--demo dev):  chunk rows = 0,   series rows = 0
+real (live probe):  chunk rows = 384, series rows = 128
+```
+
+The demo run writes nothing while the live run persists normally, which is the whole point of the
+guard.
+
 ## 6. Packaging verification and remaining gates
 
 * **RPM:** Package checksum verification passed. Installed on Ubuntu ARM64 with RPM dependency
   checks bypassed (the host uses APT), matched the installed JAR to the build, and ran
-  `pulse --selftest`: 10 checks passed. The launcher also opened a visible Swing window under
-  Xvfb and created an isolated SQLite database. Fedora/RHEL dependency resolution is not covered here.
+  `pulse --selftest`: 10 checks passed (the v1.0.0 count; the TUI branch runs 14). The launcher
+  also opened a visible Swing window under Xvfb and created an isolated SQLite database.
+  Fedora/RHEL dependency resolution is not covered here.
 * **Windows EXE and ZIP:** Built with NSIS and 7-Zip on Linux. Extracted installer files were
   compared byte-for-byte with the staged launcher, JAR and key JVM files; the ZIP passed `7z t`.
   No Windows installation, interactive launch, or uninstall was run here.

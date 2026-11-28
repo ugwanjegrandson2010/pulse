@@ -9,6 +9,7 @@ These are the components Pulse bundles or uses at build time.
 | kotlinx-serialization-json | 1.8.1 | Apache-2.0 | Manifest and bundle metadata |
 | sqlite-jdbc (Xerial) | 3.49.1.0 | Apache-2.0 | Local history database |
 | OSHI | 6.6.5 | MIT | Windows/macOS hardware and process probes |
+| JLine terminal / JLine terminal JNA | 3.30.17 | Apache-2.0 | `pulse --tui`: raw mode, terminal size, Windows console |
 | SLF4J API | 2.0.x (transitive) | MIT | OSHI logging facade |
 | JNA / JNA Platform | 5.x (transitive) | Apache-2.0 / LGPL-2.1 | OSHI native access |
 | Inter | bundled TTF | SIL OFL 1.1 | UI display typeface |
@@ -23,6 +24,8 @@ Exception). See the notices in the bundled `runtime/legal` directory and the cor
 ## Notes
 
 - JNA is dual-licensed under Apache-2.0 or LGPL-2.1. Pulse relies on the Apache-2.0 option.
+- JLine is used only by the terminal interface; rendering, layout, colours and key decoding
+  are Pulse's own code (`app-desktop/src/main/kotlin/dev/pulse/tui`).
 - SQLite itself is in the public domain; the JDBC driver is Apache-2.0.
 - Fonts are redistributed unmodified with their license file in `assets/fonts/OFL.txt`.
 - No analytics, advertising, crash-reporting or telemetry SDK is present.
