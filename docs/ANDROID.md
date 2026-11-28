@@ -1,7 +1,7 @@
 # Android
 
-Status: **written, not built.** Read [Verification status](#verification-status) before believing
-anything in this directory works.
+Status: **the Kotlin type-checks; no APK has been built.** Read
+[Verification status](#verification-status) before believing anything in this directory works.
 
 ## Why it is a separate Gradle build
 
@@ -85,11 +85,19 @@ The permission lives in a flavour manifest (`src/sync/AndroidManifest.xml`), not
 | `:store-jdbc` (desktop SQLite implementation) | **verified** — `:store-jdbc:test` passes |
 | `:remote-http` (WebDAV, S3) | **verified** — `:remote-http:test` passes (compiles; there are no network tests) |
 | `MemoryStore` (in-memory `Store` for Android and tests) | **verified** — `MemoryStoreTest` passes in `:core:test` |
-| `android/` module: Gradle, manifest, flavours, probe, Compose UI | **not compiled** — no `aapt2`, no SDK on this host |
-| An `.apk` | **does not exist.** None is built, attached or claimed. |
+| `android/` Kotlin (probe, monitor, Compose UI) | **type-checks** — `packaging/android/typecheck.sh` compiles all five files against a real `android.jar` (API 35), the resolved Compose/AndroidX graph and the Compose compiler plugin |
+| `android/` Gradle, manifest, flavours, resources | **not built** — no `aapt2`, no SDK on this host |
+| An `.apk` | **does not exist yet.** Built by CI; none is attached to any release so far. |
 
-The Kotlin in `android/` was written to be reviewed, not to be trusted: it has never been through
-a compiler. The first task on a host with the SDK is to compile it and fix whatever that turns up.
+The Kotlin has been through a compiler, but not through a *packaging* toolchain. `aapt2` is only
+needed to compile resources, so `packaging/android/typecheck.sh` sidesteps it: it downloads the
+platform `android.jar` (arch-independent bytecode), walks the Compose/AndroidX POM graph to pull
+`classes.jar` out of each AAR — what AGP does internally — and compiles
+`android/app/src/main/kotlin` with the Kotlin compiler and the Compose plugin. It reports
+`ANDROID TYPECHECK PASS`.
+
+What that does **not** cover: resource compilation, manifest merging, dexing, packaging, and
+whether the app runs. Those still need the Android SDK, which is what `ci/android.yml` provides.
 
 ## Building it
 

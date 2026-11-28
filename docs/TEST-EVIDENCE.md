@@ -343,13 +343,17 @@ concerns live in their own modules:
 | `SyncEngine` and `ProcessActions` depend on `Store`, not `SqliteStore` | `:app-desktop:selftest` passes |
 | `MemoryStore` implements `Store` in memory, for Android and for tests | `MemoryStoreTest` passes in `:core:test` |
 
-The Android app is a standalone Gradle build under `android/`. **It has never been compiled.**
-This host has no Android SDK, and `aapt2` — which AGP runs to compile resources — has no aarch64
-Linux build. Verified against Google's Maven: the `linux`, `osx` and `windows` classifiers return
-HTTP 200 while `linux-aarch64` returns 404, and Ubuntu's `android-sdk-build-tools` depends on
-`aapt`, `aidl`, `apksigner` and `zipalign` rather than `aapt2`. There is also no device or emulator
-here. So **no APK is built, attached or claimed**; the Kotlin exists to be reviewed, and to be
-compiled on a host that has the SDK. See [docs/ANDROID.md](ANDROID.md).
+The Android app is a standalone Gradle build under `android/`. This host has no Android SDK, and
+`aapt2` — which AGP runs to compile resources — has no aarch64 Linux build. Verified against
+Google's Maven: the `linux`, `osx` and `windows` classifiers return HTTP 200 while `linux-aarch64`
+returns 404, and Ubuntu's `android-sdk-build-tools` depends on `aapt`, `aidl`, `apksigner` and
+`zipalign` rather than `aapt2`. There is also no device or emulator here.
+
+So the Kotlin is type-checked instead of built: `packaging/android/typecheck.sh` compiles all five
+files against a real `android.jar` (API 35), the resolved Compose/AndroidX graph and the Compose
+compiler plugin, and reports **`ANDROID TYPECHECK PASS`**. That covers the Kotlin and nothing else
+— not resources, not dexing, not packaging — so **no APK is claimed here**;
+`ci/android.yml` builds it on a runner that has the SDK. See [docs/ANDROID.md](ANDROID.md).
 
 What the module does contain: a Compose Overview screen over the shared `MonitorPipeline`, an
 `/proc` + `BatteryManager` probe, and the two flavours the plan promised — `local` with no

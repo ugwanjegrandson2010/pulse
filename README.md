@@ -170,11 +170,12 @@ repositories are built, signed and verified is in [docs/PACKAGING.md](docs/PACKA
 | `Pulse-1.1.0-windows-x64.exe` + `pulse-1.1.0-windows-x64.zip` | `packaging/windows/build-exe.sh` + NSIS | Any host with `makensis` and `7z`; bundles Temurin 17 x64 |
 | `Pulse-1.1.0-macos-arm64.dmg`, `Pulse-1.1.0-macos-x64.dmg` | `packaging/macos/build-dmg.sh` | macOS only, on Apple Silicon and Intel respectively |
 | Windows `.msi` | `packaging/windows/build-msi.ps1` + WiX | Windows (optional; not a release asset) |
-| Android `.apk` | `android/` (standalone Gradle build) | Written, **not built**: needs the Android SDK and an x86_64 `aapt2`, neither of which exists on this host. See `docs/ANDROID.md`. |
+| Android `.apk` | `android/` (standalone Gradle build), built by `ci/android.yml` | The Kotlin **type-checks** via `packaging/android/typecheck.sh`; the APK itself needs the Android SDK and an x86_64 `aapt2`, so CI builds it, not this host. See `docs/ANDROID.md`. |
 | `SHA256SUMS` | `packaging/checksums.sh` | Any OS |
 | apt repository | `packaging/repo/build-apt-repo.sh` (`apt-ftparchive` + `gpg`) | Any host with `apt-utils` |
 | pacman repository | `packaging/repo/build-arch-repo.sh` (`repo-add --sign`) | Any host with `pacman-package-manager` |
 | AUR `PKGBUILD` | `packaging/aur/pulse-monitor-bin/` | Any host with `makepkg` |
+| Android Kotlin type-check | `packaging/android/typecheck.sh` | Any host with JDK 17 and network access |
 | repository verification | `packaging/repo/verify-repos.sh` | Any host with both clients |
 
 Desktop v1.1.0 binaries are **not code-signed** — there are no signing certificates yet. Integrity
