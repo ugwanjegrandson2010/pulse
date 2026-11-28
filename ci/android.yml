@@ -45,11 +45,18 @@ jobs:
           SYNC="$(find android/app/build/outputs/apk/sync -name '*.apk' | head -1)"
           echo "local: $LOCAL"
           echo "sync:  $SYNC"
-          if "$AAPT2" dump badging "$LOCAL" | grep -q "uses-permission"; then
+          # Capture then match: `aapt2 ... | grep -q` lets grep exit early, aapt2 dies of SIGPIPE,
+          # and `set -o pipefail` would report a false failure.
+          local_badging="$("$AAPT2" dump badging "$LOCAL")"
+          sync_badging="$("$AAPT2" dump badging "$SYNC")"
+          if [[ "$local_badging" == *"uses-permission"* ]]; then
             echo "::error::the local flavour must declare no permissions"
             exit 1
           fi
-          "$AAPT2" dump badging "$SYNC" | grep -q "android.permission.INTERNET"
+          if [[ "$sync_badging" != *"android.permission.INTERNET"* ]]; then
+            echo "::error::the sync flavour must declare INTERNET"
+            exit 1
+          fi
           echo "local declares no permissions; sync declares INTERNET"
 
       - name: Upload APKs

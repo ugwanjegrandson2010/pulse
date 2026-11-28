@@ -65,7 +65,8 @@ EOF
   gate "pacman can locate the package file" \
     "pacman --config '$PAC/pacman.conf' -Sp --assume-installed java-runtime=17 pulse-monitor-bin"
 
-  if pacman --config "$PAC/pacman.conf" -Si pulse-monitor-bin 2>/dev/null | grep -q 'java-runtime'; then
+  si_out="$(pacman --config "$PAC/pacman.conf" -Si pulse-monitor-bin 2>/dev/null || true)"
+  if [[ "$si_out" == *"java-runtime"* ]]; then
     ok "database declares the java-runtime dependency"
   else
     bad "database declares the java-runtime dependency"
@@ -120,13 +121,18 @@ EOF
   gate "apt updates the index (verifies Release/InRelease)" \
     "apt-get ${apt_opts[*]} update"
 
-  if apt-cache "${apt_opts[@]}" policy pulse 2>/dev/null | grep -q "$APTDIR"; then
+  # Capture first, then match. `producer | grep -q` lets grep exit on the first hit, the producer
+  # dies of SIGPIPE, and `set -o pipefail` turns that into a false negative — which is exactly how
+  # this gate reported a failure against a correct repository once.
+  policy_out="$(apt-cache "${apt_opts[@]}" policy pulse 2>/dev/null || true)"
+  if [[ "$policy_out" == *"$APTDIR"* ]]; then
     ok "apt resolves pulse from the published repository"
   else
     bad "apt resolves pulse from the published repository"
   fi
 
-  if apt-cache "${apt_opts[@]}" show pulse 2>/dev/null | grep -qi '^Depends:.*java'; then
+  show_out="$(apt-cache "${apt_opts[@]}" show pulse 2>/dev/null || true)"
+  if [[ "$show_out" == *"Depends:"*"java"* ]]; then
     ok "Packages index declares the Java dependency"
   else
     bad "Packages index declares the Java dependency"
