@@ -119,6 +119,43 @@ exhaustion), `thermal` (throttling chassis), `build` (CI burst) and `filled` (di
 
 ---
 
+## Install
+
+Signed package repositories are published at
+**<https://ugwanjegrandson2010.github.io/pulse/>**, alongside the install page and the repository
+public key. Both repositories are signed with key
+`5BBAED65A236107B2120C054E554F3BA9BB0528B`.
+
+**Debian / Ubuntu** (arm64 today; amd64 joins when its build is published):
+
+```bash
+curl -fsSL https://ugwanjegrandson2010.github.io/pulse/key/pulse-repo.asc \
+  | sudo gpg --dearmor -o /usr/share/keyrings/pulse.gpg
+echo "deb [signed-by=/usr/share/keyrings/pulse.gpg] \
+https://ugwanjegrandson2010.github.io/pulse/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/pulse.list
+sudo apt update && sudo apt install pulse
+```
+
+**Arch Linux** — one `arch=any` package, `pulse-monitor-bin`:
+
+```bash
+curl -fsSL https://ugwanjegrandson2010.github.io/pulse/key/pulse-repo.asc | sudo pacman-key --add -
+sudo pacman-key --lsign-key \
+  "$(curl -fsSL https://ugwanjegrandson2010.github.io/pulse/key/fingerprint.txt)"
+printf '\n[pulse]\nSigLevel = Required DatabaseOptional\nServer = https://ugwanjegrandson2010.github.io/pulse/arch\n' \
+  | sudo tee -a /etc/pacman.conf
+sudo pacman -Sy pulse-monitor-bin
+```
+
+An Arch User Repository package (`pulse-monitor-bin`) is prepared in `packaging/aur/`; its AUR
+submission is pending a maintainer account. Fedora/RHEL (`.rpm`), the portable jar and the
+Windows `.exe`/`.zip` are on the
+[release page](https://github.com/ugwanjegrandson2010/pulse/releases/tag/v1.0.0). How the
+repositories are built, signed and verified is in [docs/PACKAGING.md](docs/PACKAGING.md).
+
+---
+
 ## Packaging
 
 | Artifact | How it is produced | Where it is built |
@@ -132,9 +169,14 @@ exhaustion), `thermal` (throttling chassis), `build` (CI burst) and `filled` (di
 | Windows `.msi` | `packaging/windows/build-msi.ps1` + WiX | Windows (optional; not a release asset) |
 | Android `.apk` | scoped to a follow-up release | not built in v1.0.0 |
 | `SHA256SUMS` | `packaging/checksums.sh` | Any OS |
+| apt repository | `packaging/repo/build-apt-repo.sh` (`apt-ftparchive` + `gpg`) | Any host with `apt-utils` |
+| pacman repository | `packaging/repo/build-arch-repo.sh` (`repo-add --sign`) | Any host with `pacman-package-manager` |
+| AUR `PKGBUILD` | `packaging/aur/pulse-monitor-bin/` | Any host with `makepkg` |
+| repository verification | `packaging/repo/verify-repos.sh` | Any host with both clients |
 
-Desktop v1.0.0 artifacts are **unsigned**; the checksum manifest is the integrity signal. Code
-signing and notarisation are deliberately deferred until certificates exist. Android, when it
+Desktop v1.0.0 binaries are **not code-signed** — there are no signing certificates yet. Integrity
+comes from the `SHA256SUMS` manifest, and for the `.deb` and Arch packages from the signed
+repositories above. Code signing and notarisation are deliberately deferred. Android, when it
 ships, will be sideload-only with a project-owned keystore and two flavours: `local` without
 `INTERNET`, `sync` with it.
 
@@ -150,7 +192,9 @@ platform-desktop/     LinuxProbe (/proc, /sys, DMI, hwmon), OshiProbe (Windows/m
 app-desktop/          AppState, Java2D design system, 17 screens, shell, tray, CLI, selftest
 assets/fonts/         Inter and JetBrains Mono (SIL Open Font License)
 packaging/            tarball, .deb, .rpm, NSIS installer, macOS .dmg, checksums
-docs/                 implementation notes, third-party licences, test evidence
+packaging/repo/       signed apt + pacman repositories, install page, verification
+packaging/aur/        Arch User Repository PKGBUILD for pulse-monitor-bin
+docs/                 implementation notes, packaging, third-party licences, test evidence
 ci/                   GitHub Actions workflow, parked outside .github/workflows (see ci/README.md)
 ```
 
