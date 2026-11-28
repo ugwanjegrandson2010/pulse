@@ -126,9 +126,10 @@ exhaustion), `thermal` (throttling chassis), `build` (CI burst) and `filled` (di
 | `pulse-1.0.0.jar` | `gradle :app-desktop:fatJar` | Any OS with JDK 17 |
 | `pulse-1.0.0-linux-<arch>.tar.gz` | `packaging/linux/build-tarball.sh` | Linux (`x64` or `arm64`) |
 | `pulse_1.0.0_<arch>.deb` | `packaging/linux/build-deb.sh` | Debian/Ubuntu (`amd64` or `arm64`) |
-| `.rpm` | `packaging/linux/pulse.spec` + `rpmbuild` | Fedora/RHEL (CI) |
-| Windows `.msi` / `.exe` | `packaging/windows/build-msi.ps1` + WiX or jpackage | Windows (CI) |
-| macOS `.dmg` | `packaging/macos/build-dmg.sh` + jpackage | macOS (CI) |
+| `pulse-1.0.0-1.noarch.rpm` | `packaging/linux/build-rpm.sh` + `rpmbuild` | Any host with `rpmbuild`; Fedora/RHEL in CI |
+| `Pulse-1.0.0-windows-x64.exe` + `pulse-1.0.0-windows-x64.zip` | `packaging/windows/build-exe.sh` + NSIS | Any host with `makensis` and `7z`; bundles Temurin 17 x64 |
+| `Pulse-1.0.0-macos-arm64.dmg`, `Pulse-1.0.0-macos-x64.dmg` | `packaging/macos/build-dmg.sh` | macOS only, on Apple Silicon and Intel respectively |
+| Windows `.msi` | `packaging/windows/build-msi.ps1` + WiX | Windows (optional; not a release asset) |
 | Android `.apk` | scoped to a follow-up release | not built in v1.0.0 |
 | `SHA256SUMS` | `packaging/checksums.sh` | Any OS |
 
@@ -148,7 +149,7 @@ platform-desktop/     LinuxProbe (/proc, /sys, DMI, hwmon), OshiProbe (Windows/m
                       DemoProbe, EmptyProbe, ProcessActions
 app-desktop/          AppState, Java2D design system, 17 screens, shell, tray, CLI, selftest
 assets/fonts/         Inter and JetBrains Mono (SIL Open Font License)
-packaging/            Linux tarball and .deb, RPM spec, Windows and macOS scripts, checksums
+packaging/            tarball, .deb, .rpm, NSIS installer, macOS .dmg, checksums
 docs/                 implementation notes, third-party licences, test evidence
 ci/                   GitHub Actions workflow, parked outside .github/workflows (see ci/README.md)
 ```
@@ -176,9 +177,9 @@ Application code: MIT (see `LICENSE`). Bundled fonts: SIL Open Font License 1.1 
 
 ## Known limitations
 
-- Linux artifacts and the platform-independent core are built and tested in this repository's
-  container. Windows, macOS and RPM artifacts are defined by CI workflows but cannot be produced on
-  Linux aarch64; no claim is made that they have been run here.
+- The RPM ran its packaged selftest on a Linux ARM64 container. The Windows EXE and ZIP are
+  cross-built and checked on Linux; Windows install, launch, and uninstall still need native
+  verification. Native macOS DMGs must pass a mount and bundled-launcher selftest before release.
 - The Android application is scoped for a follow-up release; no APK is attached to v1.0.0.
 - Tray integration requires a desktop session with a system tray. In headless sessions Pulse
   deliberately paints PNGs instead of creating a window, and S17 documents that.

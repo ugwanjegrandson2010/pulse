@@ -18,8 +18,10 @@ esac
 
 command -v dpkg-deb >/dev/null 2>&1 || { echo "dpkg-deb is required" >&2; exit 1; }
 
-"$GRADLE" --no-daemon --console=plain :app-desktop:fatJar
-JAR="$ROOT/app-desktop/build/libs/pulse-$VERSION.jar"
+if [ -z "${PULSE_PACKAGE_JAR:-}" ]; then
+  "$GRADLE" --no-daemon --console=plain :app-desktop:fatJar
+fi
+JAR="${PULSE_PACKAGE_JAR:-$ROOT/app-desktop/build/libs/pulse-$VERSION.jar}"
 test -f "$JAR"
 
 OUT="$ROOT/build/dist"
@@ -66,7 +68,7 @@ Priority: optional
 Architecture: $DEB_ARCH
 Installed-Size: $INSTALLED_KB
 Maintainer: Pulse maintainers <maintainers@pulse.invalid>
-Depends: default-jre-headless | java17-runtime-headless | openjdk-17-jre-headless
+Depends: java17-runtime | openjdk-17-jre
 Recommends: libnotify4
 Description: Hardware inspector and real-time system monitor
  Pulse reports hardware specifications (CPU, memory, GPU, storage, network,

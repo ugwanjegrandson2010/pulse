@@ -5,7 +5,8 @@ Summary:        Hardware inspector and real-time system monitor
 License:        MIT
 URL:            https://github.com/ugwanjegrandson2010/pulse
 BuildArch:      noarch
-Requires:       java-17-openjdk-headless
+# A desktop launch requires the AWT libraries omitted by the headless RPM.
+Requires:       (java-17-openjdk or java-21-openjdk or java-25-openjdk)
 
 Source0:        pulse.jar
 Source1:        dev.pulse.monitor.desktop
@@ -25,8 +26,8 @@ This build is unsigned. Verify it against the published SHA256SUMS.
 # Nothing to compile: the jar is built by Gradle before rpmbuild runs.
 
 %install
-install -d %{buildroot}%{_javadir}/pulse
-install -m 0644 %{SOURCE0} %{buildroot}%{_javadir}/pulse/pulse.jar
+install -d %{buildroot}%{_datadir}/java/pulse
+install -m 0644 %{SOURCE0} %{buildroot}%{_datadir}/java/pulse/pulse.jar
 
 install -d %{buildroot}%{_bindir}
 cat > %{buildroot}%{_bindir}/pulse <<'LAUNCH'
@@ -46,7 +47,7 @@ install -d %{buildroot}%{_datadir}/icons/hicolor/scalable/apps
 install -m 0644 %{SOURCE2} %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/dev.pulse.monitor.svg
 
 %files
-%{_javadir}/pulse/pulse.jar
+%{_datadir}/java/pulse/pulse.jar
 %{_bindir}/pulse
 %{_datadir}/applications/dev.pulse.monitor.desktop
 %{_datadir}/icons/hicolor/scalable/apps/dev.pulse.monitor.svg

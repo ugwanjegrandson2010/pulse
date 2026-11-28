@@ -1,7 +1,6 @@
 # Third-party components
 
-Pulse v1.0.0 keeps its dependency surface deliberately small. Everything below is either bundled in
-the fat jar or used at build time only.
+These are the components Pulse bundles or uses at build time.
 
 | Component | Version | License | Used for |
 | --- | --- | --- | --- |
@@ -16,6 +15,10 @@ the fat jar or used at build time only.
 | JetBrains Mono | bundled TTF | SIL OFL 1.1 | Numeric and monospace typeface |
 
 Build-time only: Gradle 8.13 (Apache-2.0), Kotlin Gradle plugin (Apache-2.0), JUnit 5 (EPL-2.0).
+
+The Windows EXE and portable ZIP bundle Eclipse Temurin 17.0.21.1+2 (GPL-2.0 with the Classpath
+Exception). See the notices in the bundled `runtime/legal` directory and the corresponding
+[Adoptium release and source archive](https://github.com/adoptium/temurin17-binaries/releases/tag/jdk-17.0.21.1%2B2).
 
 ## Notes
 

@@ -130,7 +130,8 @@ working in this release.
 
 ## 8. Known gaps in v1.0.0
 
-- Windows, macOS and RPM artifacts are CI-only definitions; they were not executed here.
+- The RPM was installed and tested on Linux ARM64. Windows packages were checked on Linux;
+  Windows installation and native macOS packaging still need their target operating systems.
 - Android is not in this release. The plan's two-flavour design (`local` without `INTERNET`,
   `sync` with it) is preserved for the follow-up.
 - The HTTP remote store implementation is defined by the interface but not wired into the UI.

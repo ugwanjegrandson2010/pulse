@@ -7,7 +7,7 @@ acceptance harness, the 84-frame preview render, the fat jar, and the Linux
 It lives here rather than in `.github/workflows/` because the repository was
 first pushed with a token that carries `repo` but not `workflow` scope, and
 GitHub rejects any push that creates or edits a workflow file without it. The
-content is unchanged; enabling CI is a two-command move:
+workflow can be enabled with:
 
 ```sh
 mkdir -p .github/workflows
@@ -25,8 +25,9 @@ or paste the file into the Actions tab in the web UI.
 | `test` | ubuntu-24.04 | core tests, selftest, preview PNGs, fat jar |
 | `linux-packages` | ubuntu-24.04 | `.tar.gz`, `.deb`, `SHA256SUMS` |
 | `rpm` | fedora container | `.rpm` (requires `rpmbuild`) |
-| `windows` | windows-2022 | `.msi` via `packaging/windows/build-msi.ps1` |
-| `macos` | macos-14 | `.dmg` via `packaging/macos/build-dmg.sh` |
+| `windows-package` | ubuntu-24.04 | Cross-builds the EXE and portable ZIP |
+| `windows` | windows-2022 | Silent install, Start-menu shortcut, installed and portable selftests, uninstall |
+| `macos` | macos-15 and macos-15-intel | Native DMGs, each mounted and tested with its bundled launcher |
 | `release` | ubuntu-24.04 | collects artifacts on a `v*` tag |
 
 Android is intentionally absent: the Android module is not part of v1.0.0.

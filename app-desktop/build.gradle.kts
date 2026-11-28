@@ -23,6 +23,8 @@ sourceSets["main"].resources.srcDir("../assets")
 /** Self-contained jar: one file runs on any desktop JRE 17+. */
 val fatJar by tasks.registering(Jar::class) {
     archiveFileName.set("pulse-1.0.0.jar")
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     manifest {
         attributes(
@@ -32,6 +34,9 @@ val fatJar by tasks.registering(Jar::class) {
         )
     }
     from(sourceSets.main.get().output)
+    from(listOf(rootProject.file("LICENSE"), rootProject.file("docs/THIRD-PARTY.md"))) {
+        into("META-INF/pulse")
+    }
     dependsOn(configurations.runtimeClasspath)
     from({
         configurations.runtimeClasspath.get()

@@ -20,9 +20,10 @@ STAGE="$OUT/pulse-$VERSION-linux-$ARCH_LABEL"
 rm -rf "$STAGE"
 mkdir -p "$STAGE"
 
-"$GRADLE" --no-daemon --console=plain :app-desktop:fatJar
-
-JAR="$ROOT/app-desktop/build/libs/pulse-$VERSION.jar"
+if [ -z "${PULSE_PACKAGE_JAR:-}" ]; then
+  "$GRADLE" --no-daemon --console=plain :app-desktop:fatJar
+fi
+JAR="${PULSE_PACKAGE_JAR:-$ROOT/app-desktop/build/libs/pulse-$VERSION.jar}"
 test -f "$JAR"
 
 cp "$JAR" "$STAGE/pulse.jar"

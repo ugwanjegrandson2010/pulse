@@ -12,8 +12,10 @@ TOPDIR="${PULSE_RPM_TOPDIR:-$ROOT/build/rpm}"
 
 command -v rpmbuild >/dev/null 2>&1 || { echo "rpmbuild is required (dnf install rpm-build)" >&2; exit 1; }
 
-"$GRADLE" --no-daemon --console=plain :app-desktop:fatJar
-JAR="$ROOT/app-desktop/build/libs/pulse-$VERSION.jar"
+if [ -z "${PULSE_PACKAGE_JAR:-}" ]; then
+  "$GRADLE" --no-daemon --console=plain :app-desktop:fatJar
+fi
+JAR="${PULSE_PACKAGE_JAR:-$ROOT/app-desktop/build/libs/pulse-$VERSION.jar}"
 test -f "$JAR"
 
 rm -rf "$TOPDIR"

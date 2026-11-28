@@ -1,42 +1,55 @@
 #!/usr/bin/env bash
-# Builds a macOS .dmg with a bundled runtime. Run on macOS with JDK 17+.
-# The app is unsigned and unnotarised in v1.0.0: Gatekeeper will require a
-# right-click > Open on first launch. Signing is added when certificates exist.
+# Builds and tests a native DMG for the architecture of the macOS host.
 set -euo pipefail
+
+if [[ $(uname -s) != Darwin ]]; then
+  echo 'A macOS host with jpackage and hdiutil is required for a release DMG.' >&2
+  exit 1
+fi
+case "$(uname -m)" in
+  arm64) ARCH=arm64 ;;
+  x86_64) ARCH=x64 ;;
+  *) echo "Unsupported macOS architecture: $(uname -m)" >&2; exit 1 ;;
+esac
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
-
-GRADLE="${PULSE_GRADLE:-gradle}"
 VERSION="${PULSE_VERSION:-1.0.0}"
 DIST="$ROOT/build/dist"
-mkdir -p "$DIST"
+GRADLE="${PULSE_GRADLE:-gradle}"
+if [ -z "${PULSE_PACKAGE_JAR:-}" ]; then
+  "$GRADLE" --no-daemon --console=plain :app-desktop:fatJar
+fi
+JAR="${PULSE_PACKAGE_JAR:-$ROOT/app-desktop/build/libs/pulse-$VERSION.jar}"
 
-"$GRADLE" --no-daemon --console=plain :app-desktop:fatJar
-JAR="$ROOT/app-desktop/build/libs/pulse-$VERSION.jar"
-test -f "$JAR"
+STAGE="$(mktemp -d)"
+MOUNT="$STAGE/mount"
+mounted=false
+cleanup() {
+  if "$mounted" && ! hdiutil detach "$MOUNT" >&2; then
+    echo "Could not detach DMG; preserving $STAGE" >&2
+    return 1
+  fi
+  rm -rf "$STAGE"
+}
+trap cleanup EXIT
+mkdir -p "$STAGE/input" "$MOUNT" "$DIST"
+cp "$JAR" "$STAGE/input/pulse.jar"
 
-INPUT="$DIST/jpackage-input"
-rm -rf "$INPUT"
-mkdir -p "$INPUT"
-cp "$JAR" "$INPUT/pulse.jar"
+jpackage --type dmg --name Pulse --app-version "$VERSION" --vendor 'Pulse maintainers' \
+  --mac-package-identifier dev.pulse.monitor --input "$STAGE/input" \
+  --main-jar pulse.jar --main-class dev.pulse.app.MainKt --java-options -Xmx512m \
+  --dest "$STAGE"
 
-ARCH="$(uname -m)"
-CASE_ARGS=()
-[ "$ARCH" = "arm64" ] && CASE_ARGS=(--mac-package-identifier dev.pulse.monitor)
+image="$STAGE/Pulse-$VERSION.dmg"
+hdiutil verify "$image"
+hdiutil attach -readonly -nobrowse -mountpoint "$MOUNT" "$image"
+mounted=true
+"$MOUNT/Pulse.app/Contents/MacOS/Pulse" --selftest | tee "$STAGE/selftest.log"
+grep -F 'SELFTEST PASS' "$STAGE/selftest.log"
+hdiutil detach "$MOUNT"
+mounted=false
 
-jpackage \
-  --type dmg \
-  --name Pulse \
-  --app-version "$VERSION" \
-  --vendor "Pulse maintainers" \
-  --description "Hardware inspector and real-time system monitor" \
-  --input "$INPUT" \
-  --main-jar pulse.jar \
-  --main-class dev.pulse.app.MainKt \
-  --java-options -Xmx512m \
-  --dest "$DIST" \
-  "${CASE_ARGS[@]}"
-
-echo "wrote:"
-find "$DIST" -maxdepth 1 -name '*.dmg' -printf '  %p\n'
+artifact="$DIST/Pulse-$VERSION-macos-$ARCH.dmg"
+mv "$image" "$artifact"
+echo "wrote $artifact"

@@ -90,6 +90,15 @@ The first soak runs failed, and the failures were real:
    sampler now flushes every 60 s.
 3. **`readPoints`/`readSeries` hardcoded `origin="local"`.** The selftest writes with origin
    `selftest`, so its own rollup could not be read back. Both now take an `origin` parameter.
+4. **The packaged `--selftest` crashed before the fix reached users.** Installing the built
+   `.rpm` and running `pulse --selftest` failed with
+   `UnsatisfiedLinkError: Can't load library: …/libawt_xawt.so` on the "every screen paints"
+   check. Root cause: `--selftest` and `--soak` never set `java.awt.headless` themselves — the
+   Gradle `selftest` task passed only because its `JavaExec` sets `-Djava.awt.headless=true`,
+   so every direct invocation on a headless JRE loaded the X11 AWT library and died.
+   `Options.parse` now forces headless for those modes (a GUI launch is unaffected: `startGui`
+   already refuses headless with a friendly message). Re-verified from the rebuilt package:
+   `rpm -e pulse && rpm -i … && pulse --selftest` → `SELFTEST PASS · 10 checks`, exit 0.
 
 ## 5. Painted-screen review
 
@@ -98,19 +107,24 @@ and light: **84 PNGs** into `app-desktop/build/preview/`. Each was read back and
 chart gutters, legend alignment, footers, button rows and the phone bottom navigation were
 corrected in three repair passes until no label clipped, overlapped or ran off a card.
 
-## 6. What was *not* run here
+## 6. Packaging verification and remaining gates
 
-Stated plainly, because a release note that hides this is worthless:
+* **RPM:** Package checksum verification passed. Installed on Ubuntu ARM64 with RPM dependency
+  checks bypassed (the host uses APT), matched the installed JAR to the build, and ran
+  `pulse --selftest`: 10 checks passed. The launcher also opened a visible Swing window under
+  Xvfb and created an isolated SQLite database. Fedora/RHEL dependency resolution is not covered here.
+* **Windows EXE and ZIP:** Built with NSIS and 7-Zip on Linux. Extracted installer files were
+  compared byte-for-byte with the staged launcher, JAR and key JVM files; the ZIP passed `7z t`.
+  No Windows installation, interactive launch, or uninstall was run here.
+* **macOS DMG:** Linux ISO/HFS experiments were not native DMGs and are not release assets.
+  The native builder verifies and mounts each image, then runs `--selftest` through the bundled
+  launcher. This still needs macOS runners for Apple Silicon and Intel.
 
 * **No `.apk`.** The Android SDK is not installed in this container and the Android build was
   scoped to a follow-up release. No APK is attached to v1.0.0 and none is claimed.
-* **No `.msi` / `.exe`, no `.dmg`.** Those need Windows and macOS runners. The scripts
-  (`packaging/windows/build-msi.ps1`, `packaging/macos/build-dmg.sh`) and the CI jobs exist but
-  have not been executed by this container.
-* **No `.rpm`.** `rpmbuild` is absent here; `packaging/linux/pulse.spec` and the CI `rpm` job
-  exist and are untested on this host.
-* **No GUI session.** There is no display, so window chrome, tray behaviour and live interaction
-  were verified through offscreen painting and the selftest, not by a human clicking.
+* **No `.msi`.** The optional WiX build has not been run.
+* **No physical desktop session.** Offscreen painting and Xvfb cover rendering and Linux
+  window startup, not system tray integration or interactive tests on each target OS.
 * **`cpu.total.pct` is unavailable in this container** — its `/proc/stat` does not advance
   between reads, so a delta-based CPU percentage cannot be computed. The soak reports this as a
   `note` instead of failing, and the probe reports the metric as unavailable rather than
@@ -128,4 +142,3 @@ Absolute "bug-free" is not a claim software can make. Open items for v1.0.x:
   but that has not been measured on bare metal in this release.
 * The History screen falls back to the in-memory ring when the store has no points yet (first
   minute of a session, before the first periodic flush).
-* `rpmbuild`, `jpackage --type msi` and `jpackage --type dmg` remain unexercised (§6).
