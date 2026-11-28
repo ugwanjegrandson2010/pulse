@@ -26,6 +26,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      # Pin Gradle: AGP 8.7.3 requires 8.9+, and the runner's default moves over time.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+
       - name: Set up the Android SDK
         uses: android-actions/setup-android@v3
 
