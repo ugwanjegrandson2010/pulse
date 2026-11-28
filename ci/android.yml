@@ -1,14 +1,14 @@
 name: android
 
-# Parked in ci/ rather than .github/workflows/ — see ci/android.README.md.
+# Parked in ci/ rather than .github/workflows/ — see ci/README.md.
+#
+# No `paths` filter: a release tag must always build the APKs, so the artifacts attached to a
+# release always come from that tag's tree.
 on:
   workflow_dispatch:
   push:
-    branches: [android]
-    paths:
-      - 'android/**'
-      - 'core/**'
-      - 'ci/android.yml'
+    branches: [main]
+    tags: ['v*']
 
 permissions:
   contents: read

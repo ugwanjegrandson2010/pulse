@@ -1,6 +1,6 @@
 pkgbase = pulse-monitor-bin
 	pkgdesc = Hardware inspector and real-time system monitor (platform-independent jar)
-	pkgver = 1.0.0
+	pkgver = 1.1.0
 	pkgrel = 1
 	url = https://github.com/ugwanjegrandson2010/pulse
 	arch = any
@@ -8,11 +8,11 @@ pkgbase = pulse-monitor-bin
 	depends = java-runtime>=17
 	provides = pulse-monitor
 	options = !strip
-	source = pulse-monitor-bin-1.0.0.jar::https://github.com/ugwanjegrandson2010/pulse/releases/download/v1.0.0/pulse-1.0.0.jar
-	source = dev.pulse.monitor.desktop::https://github.com/ugwanjegrandson2010/pulse/raw/v1.0.0/packaging/linux/dev.pulse.monitor.desktop
-	source = pulse.svg::https://github.com/ugwanjegrandson2010/pulse/raw/v1.0.0/assets/icons/pulse.svg
-	source = LICENSE::https://github.com/ugwanjegrandson2010/pulse/raw/v1.0.0/LICENSE
-	sha256sums = 9251188a90df646e9b5ce7cd663efe20372063c0450f1650fc0866668b061603
+	source = pulse-monitor-bin-1.1.0.jar::https://github.com/ugwanjegrandson2010/pulse/releases/download/v1.1.0/pulse-1.1.0.jar
+	source = dev.pulse.monitor.desktop::https://github.com/ugwanjegrandson2010/pulse/raw/v1.1.0/packaging/linux/dev.pulse.monitor.desktop
+	source = pulse.svg::https://github.com/ugwanjegrandson2010/pulse/raw/v1.1.0/assets/icons/pulse.svg
+	source = LICENSE::https://github.com/ugwanjegrandson2010/pulse/raw/v1.1.0/LICENSE
+	sha256sums = 70fb3c18afaa99829f33d3db9447e93d572d3d83726304dff39bdd001f854c39
 	sha256sums = 4d20f799c7e49377f014cd14dc97c26d4e38485b7bfb36d541f6b1bb80e2a55c
 	sha256sums = c5a28448a32e8565f474247fc11b7e3db010c9b8c417e2eae82ec0fadd7cfa2c
 	sha256sums = 0f065504bb085776aebc6da65e61ecf1c51afbc6167a1144b2024640c74e56a4

@@ -1,9 +1,21 @@
-# Test evidence — Pulse 1.0.0
+# Test evidence — Pulse 1.1.0
 
 Everything below was executed in this repository's build container (Ubuntu 26.04, aarch64,
-JDK 17.0.21, 4 cores, ~3.8 GB RAM, no display) against the tree that was tagged `v1.0.0`.
-Nothing here is quoted from a run that did not happen, and no artifact is claimed that was not
-produced on this host.
+JDK 17.0.21, 4 cores, ~3.8 GB RAM, no display). Nothing here is quoted from a run that did not
+happen, and no artifact is claimed that was not produced on this host.
+
+What v1.1.0 adds over v1.0.0, and where its evidence is:
+
+| Added in 1.1.0 | Evidence |
+| --- | --- |
+| Headless terminal interface (`pulse --tui`) | §2 (four new selftest checks), §5a (real PTY runs) |
+| `:core` made portable — `Store` seam, `:store-jdbc`, `:remote-http`, `MemoryStore` | §1, §8 |
+| Demo mode no longer writes synthetic samples into real history | §5a |
+| Signed apt and pacman repositories, and an AUR `PKGBUILD` | §6, §6a–6c |
+| The release pattern, and the v1.0.0 tag correction | §7 |
+
+Sections §3, §4 and §5 are the v1.0.0 gates; they are kept because the sampler, the rollup and the
+painted screens they cover are unchanged, and §4's defect fix is still what guards the rollup.
 
 ## 1. Unit and property tests
 
