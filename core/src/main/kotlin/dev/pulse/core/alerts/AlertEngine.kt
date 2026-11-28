@@ -34,6 +34,15 @@ data class AlertEvent(
     val active: Boolean get() = clearedAtMs == null
 }
 
+/** The default rule set, shared by the desktop app and the TUI so alerts never drift. */
+fun defaultAlertRules(): List<AlertRule> = listOf(
+    AlertRule(1, "cpu.total.pct", "CPU above 90 %", Comparator.GT, 90.0, clearThreshold = 80.0, forSec = 5, clearSec = 20, severity = Severity.WARN),
+    AlertRule(2, "mem.pressure.pct", "Memory pressure above 40 %", Comparator.GT, 40.0, clearThreshold = 30.0, forSec = 5, clearSec = 30, severity = Severity.WARN),
+    AlertRule(3, "cpu.temp.pkg.c", "CPU temperature above 90 °C", Comparator.GT, 90.0, clearThreshold = 84.0, forSec = 3, clearSec = 30, severity = Severity.CRITICAL),
+    AlertRule(4, "power.battery.pct", "Battery below 15 %", Comparator.LT, 15.0, clearThreshold = 20.0, forSec = 5, clearSec = 60, severity = Severity.WARN),
+    AlertRule(5, "vol.root.used.pct", "Root volume above 90 %", Comparator.GT, 90.0, clearThreshold = 85.0, forSec = 5, clearSec = 60, severity = Severity.WARN)
+)
+
 /**
  * Hysteresis-aware evaluator. A rule must hold for `forSec` before firing and stay clear for
  * `clearSec` before clearing; without that, a value hovering on the threshold produces a storm of

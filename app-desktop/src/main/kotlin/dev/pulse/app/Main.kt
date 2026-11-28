@@ -12,12 +12,26 @@ import dev.pulse.core.model.Format
 import dev.pulse.core.model.ProcessSample
 import dev.pulse.core.model.ProcessState
 import dev.pulse.core.pipeline.MonitorPipeline
+import dev.pulse.core.pipeline.Probe
 import dev.pulse.core.store.SqliteStore
 import dev.pulse.core.transfer.BackupService
 import dev.pulse.core.transfer.SyncEngine
+import dev.pulse.platform.DemoProbe
+import dev.pulse.platform.DesktopProbes
 import dev.pulse.platform.EmptyProbe
 import dev.pulse.platform.ProcessAction
 import dev.pulse.platform.ProcessActions
+import dev.pulse.tui.ColorDepth
+import dev.pulse.tui.FrameBuf
+import dev.pulse.tui.Key
+import dev.pulse.tui.KeyDecoder
+import dev.pulse.tui.Palette
+import dev.pulse.tui.Press
+import dev.pulse.tui.Prompt
+import dev.pulse.tui.Tui
+import dev.pulse.tui.TuiRender
+import dev.pulse.tui.TuiScreen
+import dev.pulse.tui.TuiState
 import java.awt.BasicStroke
 import java.awt.Color
 import java.awt.Cursor
@@ -66,8 +80,21 @@ fun main(args: Array<String>) {
         opts.previewDir != null -> exitProcess(renderPreviews(Paths.get(opts.previewDir), opts.only))
         opts.selftest -> exitProcess(selftest())
         opts.soakSec != null -> exitProcess(soak(opts.soakSec!!))
-        else -> startGui(opts)
+        opts.tui -> exitProcess(startTui(opts))
+        displayAvailable() -> startGui(opts)
+        else -> {
+            // No display: the terminal interface is the same product, not an error page.
+            println("No graphical display — starting the Pulse terminal UI (pulse --tui).")
+            exitProcess(startTui(opts))
+        }
     }
+}
+
+/** Linux needs an X or Wayland display; Windows and macOS always have one. */
+private fun displayAvailable(): Boolean {
+    val os = System.getProperty("os.name").orEmpty().lowercase()
+    if (os.contains("win") || os.contains("mac") || os.contains("darwin")) return true
+    return !System.getenv("DISPLAY").isNullOrBlank() || !System.getenv("WAYLAND_DISPLAY").isNullOrBlank()
 }
 
 private class Options(
@@ -80,6 +107,9 @@ private class Options(
     var assets: String? = null,
     var only: String? = null,
     var soakSec: Int? = null,
+    var tui: Boolean = false,
+    var frames: Int = 0,
+    var color: String? = null,
     var help: Boolean = false
 ) {
     companion object {
@@ -101,10 +131,17 @@ private class Options(
                     "--assets" -> o.assets = args.getOrNull(++i)
                     "--only" -> o.only = args.getOrNull(++i)
                     "--soak" -> { o.soakSec = args.getOrNull(++i)?.toIntOrNull() ?: 60; o.headless = true }
+                    // --tui: the headless terminal interface. It never touches AWT, so it is
+                    // safe on a JRE without a display (and is what `pulse` falls back to).
+                    "--tui" -> { o.tui = true; o.headless = true }
+                    "--frames" -> { o.frames = args.getOrNull(++i)?.toIntOrNull() ?: 0; o.tui = true; o.headless = true }
+                    "--color" -> { o.color = args.getOrNull(++i); o.tui = true; o.headless = true }
                     "--help", "-h" -> o.help = true
                     else -> if (a.startsWith("--demo=")) o.demo = a.substringAfter('=')
                     else if (a.startsWith("--theme=")) o.theme = a.substringAfter('=')
                     else if (a.startsWith("--soak=")) { o.soakSec = a.substringAfter('=').toIntOrNull(); o.headless = true }
+                    else if (a.startsWith("--frames=")) { o.frames = a.substringAfter('=').toIntOrNull() ?: 0; o.tui = true; o.headless = true }
+                    else if (a.startsWith("--color=")) { o.color = a.substringAfter('='); o.tui = true; o.headless = true }
                 }
                 i++
             }
@@ -126,6 +163,11 @@ Pulse $VERSION · dev.pulse.monitor
   pulse --only <screen>        limit the preview to one screen id
 
 Scenarios: ${ScenarioLibrary.all.joinToString(", ") { it.id }}
+
+Terminal (headless) mode:
+  pulse --tui                 full-screen terminal UI (auto when there is no display)
+  pulse --tui --frames <n>    render n frames, then exit (used by the PTY scenario)
+  pulse --tui --color <depth> mono | 16 | 256 | true  (default: auto-detect, honours NO_COLOR)
 """.trimIndent()
 
 // ---------------------------------------------------------------------- preview
@@ -340,6 +382,84 @@ private fun selftest(): Int {
                 }
             }
         }
+
+        // ------------------------------------------------------------ TUI checks
+
+        check("TUI renders every screen at five terminal sizes") {
+            val state = TuiState(VERSION, temp.toString(), "Selftest probe", demo = true)
+            state.pushSample(snapshot, emptyList())
+            state.spec = SyntheticMachine(ScenarioLibrary.byId("dev")).spec()
+            for ((cols, rows) in listOf(120 to 40, 96 to 30, 80 to 24, 60 to 18, 44 to 12)) {
+                for (screen in TuiScreen.entries) {
+                    state.handle(Press(Key.OTHER, screen.digit.toString()))
+                    val view = state.buildView(cols, rows, ColorDepth.C256, System.currentTimeMillis())
+                    val frame = TuiRender.render(view).toFrame(Palette(ColorDepth.C256, view.dark))
+                    require(frame.contains("PULSE")) { "header missing at ${cols}x${rows} on ${screen.name}" }
+                }
+            }
+            // Below 60x18 the layout refuses to fake it and says why.
+            state.handle(Press(Key.OTHER, "1"))
+            val tiny = state.buildView(44, 12, ColorDepth.C256, System.currentTimeMillis())
+            val tinyFrame = TuiRender.render(tiny).toFrame(Palette(ColorDepth.C256, tiny.dark))
+            require(tinyFrame.contains("too small")) { "missing the too-small notice" }
+        }
+
+        check("TUI renders an empty series as n/a, never as zero") {
+            val state = TuiState(VERSION, temp.toString(), "Selftest probe", demo = true)
+            val view = state.buildView(100, 30, ColorDepth.C256, System.currentTimeMillis())
+            val frame = TuiRender.render(view).toFrame(Palette(ColorDepth.C256, view.dark))
+            require(frame.contains("n/a")) { "empty state must say n/a" }
+            require(!frame.contains("0.0\u00A0%")) { "an empty series must not render as 0 %" }
+        }
+
+        check("TUI key decoder handles arrows, split escapes and UTF-8") {
+            var clock = 0L
+            val decoder = KeyDecoder { clock }
+            val arrows = "\u001b[A\u001b[B\u001b[C\u001b[D".toByteArray()
+            require(decoder.feed(arrows, arrows.size).map { it.key } == listOf(Key.UP, Key.DOWN, Key.RIGHT, Key.LEFT)) {
+                "arrow decode failed"
+            }
+            // The same sequence split across reads must still decode.
+            val esc = byteArrayOf(0x1B)
+            require(decoder.feed(esc, 1).isEmpty()) { "ESC must wait for the rest of the sequence" }
+            val rest = "[A".toByteArray()
+            require(decoder.feed(rest, rest.size).single().key == Key.UP) { "split arrow failed" }
+            // A lone ESC past the timeout is the Esc key, not a half-finished sequence.
+            require(decoder.feed(esc, 1).isEmpty())
+            clock += 120
+            require(decoder.flush().single().key == Key.ESC) { "lone Esc not emitted" }
+            // Multi-byte UTF-8 arrives as text, control bytes as keys.
+            val utf8 = "café".toByteArray()
+            require(decoder.feed(utf8, utf8.size).joinToString("") { it.text } == "café") { "UTF-8 decode failed" }
+            val ctrlC = byteArrayOf(3)
+            require(decoder.feed(ctrlC, 1).single().key == Key.CTRL_C) { "Ctrl-C swallowed" }
+        }
+
+        check("TUI process filter, sort and kill guard") {
+            val state = TuiState(VERSION, temp.toString(), "Selftest probe", demo = true)
+            val init = ProcessSample(1, 0, "init", null, null, "root", ProcessState.RUNNING, 0.0, 4096, 0, 0, 1, 1L)
+            state.pushSample(snapshot.copy(processes = snapshot.processes + init), emptyList())
+            // Filter through the real prompt flow, then clear it the same way.
+            state.handle(Press(Key.OTHER, "/"))
+            require(state.prompt == Prompt.FILTER) { "filter prompt did not open" }
+            for (ch in "zzz-no-such") state.handle(Press(Key.OTHER, ch.toString()))
+            state.handle(Press(Key.ENTER))
+            require(state.filteredLocked().isEmpty()) { "filter kept non-matching rows" }
+            state.handle(Press(Key.OTHER, "/"))
+            repeat("zzz-no-such".length) { state.handle(Press(Key.BACKSPACE)) }
+            state.handle(Press(Key.ENTER))
+            require(state.filteredLocked().size == snapshot.processes.size + 1) { "clearing the filter lost rows" }
+            // Sort by memory: descending RSS, always.
+            state.handle(Press(Key.OTHER, "m"))
+            val rows = state.filteredLocked()
+            require(rows == rows.sortedByDescending { it.rssBytes }) { "sort by memory is not descending" }
+            // Killing pid 1 is refused before any confirmation is offered.
+            val guard = TuiState(VERSION, temp.toString(), "Selftest probe", demo = true)
+            guard.pushSample(snapshot.copy(processes = listOf(init)), emptyList())
+            guard.handle(Press(Key.OTHER, "k"))
+            require(guard.prompt == Prompt.NONE) { "pid 1 reached the confirm prompt" }
+            require(guard.message?.contains("Refusing") == true) { "missing refusal message" }
+        }
     } catch (t: Throwable) {
         failures++
         println("  FAIL  harness setup")
@@ -519,11 +639,50 @@ private fun soak(seconds: Int): Int {
     }
 }
 
+// ---------------------------------------------------------------------- terminal UI
+
+/**
+ * The headless terminal interface. Same data directory, same pipeline, same alert rules as
+ * the desktop — only the paint step differs, and nothing here touches AWT. Returns an exit
+ * code so it can be used as a real command (`pulse --tui`, `pulse --tui --frames 5`).
+ */
+private fun startTui(opts: Options): Int {
+    System.setProperty("java.awt.headless", "true")
+    if (opts.dataDir != null) System.setProperty("pulse.data", opts.dataDir)
+    val dataDir = Paths.get(System.getProperty("pulse.data", System.getProperty("user.home") + "/.local/share/pulse"))
+    val selection = DesktopProbes.create()
+    val scenario = opts.demo?.let { ScenarioLibrary.byId(it) }
+    val probe: Probe = if (scenario != null) DemoProbe(scenario) else selection.probe
+    val note = if (scenario != null) "Demo · ${scenario.title}" else selection.note
+    val depth = Palette.detect(
+        System.getenv("TERM"),
+        System.getenv("COLORTERM"),
+        extra256 = false,
+        noColor = System.getenv("NO_COLOR") != null,
+        overrideName = opts.color
+    )
+    var store: SqliteStore? = null
+    return try {
+        Files.createDirectories(dataDir)
+        val db = SqliteStore(dataDir.resolve("pulse.db"))
+        store = db
+        val pipeline = MonitorPipeline(ringCapacity = 4096)
+        val rollup = RollupPipeline("local", db)
+        Tui(pipeline, db, probe, rollup, dataDir.toString(), VERSION, scenario != null, opts.frames, depth, note).run()
+    } catch (t: Throwable) {
+        System.err.println("Pulse TUI unavailable: ${t::class.simpleName}: ${t.message}")
+        2
+    } finally {
+        runCatching { store?.close() }
+        runCatching { probe.close() }
+    }
+}
+
 // ---------------------------------------------------------------------- GUI
 
 private fun startGui(opts: Options) {
     if (GraphicsEnvironment.isHeadless()) {
-        System.err.println("No graphical display. Use --headless-preview <dir> or --selftest.")
+        System.err.println("No graphical display. Use pulse --tui, --headless-preview <dir> or --selftest.")
         exitProcess(2)
     }
     val scenario = opts.demo ?: "dev"

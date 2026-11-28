@@ -10,6 +10,10 @@ kotlin {
 dependencies {
     implementation(project(":core"))
     implementation(project(":platform-desktop"))
+    // Terminal raw mode, size and Windows console support for `pulse --tui`. Rendering,
+    // layout and key decoding are Pulse's own code (see docs/TUI.md).
+    implementation("org.jline:jline-terminal:3.30.17")
+    implementation("org.jline:jline-terminal-jna:3.30.17")
     runtimeOnly("org.xerial:sqlite-jdbc:3.49.1.0")
 }
 

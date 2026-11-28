@@ -23,7 +23,7 @@ It exists because the soak run below found a real defect — see §4.
 
 ## 2. Headless acceptance — `:app-desktop:selftest`
 
-**10 / 10 checks passed** (`SELFTEST PASS · 10 checks`):
+**14 / 14 checks passed** (`SELFTEST PASS · 14 checks · 48,746 ms`):
 
 | Check | What it proves |
 | --- | --- |
@@ -37,6 +37,26 @@ It exists because the soak run below found a real defect — see §4.
 | formatting always carries a unit and NBSP | no bare numbers anywhere in the UI |
 | command palette finds screens and actions | palette index matches the 17-screen set |
 | every screen paints without exception | all 17 screens at 1440×900 and 390×844, dark + light |
+| TUI renders every screen at five terminal sizes | header at 120×40 … 44×12; below 60×18 it says "too small" |
+| TUI renders an empty series as n/a, never as zero | an empty series is never drawn as `0.0 %` |
+| TUI key decoder handles arrows, split escapes and UTF-8 | CSI/SS3, ESC split across reads, lone Esc, multi-byte UTF-8, Ctrl-C |
+| TUI process filter, sort and kill guard | filter via the real prompt, memory sort descending, pid 1 refused |
+
+### 2a. Defects the TUI checks found
+
+The four TUI checks caught two real decoder defects before the interface was committed:
+
+1. **A lone `Esc` was consumed twice.** `parseEsc` both mutated the pending buffer *and*
+   returned a byte count, so `parse` trimmed twice and a lone Esc threw
+   `IllegalArgumentException: 1 > 0`. Fixed by making `parseEsc` pure — it only reports how many
+   bytes a sequence used, and `parse` trims exactly once.
+2. **All non-ASCII input was dropped.** `if (b < 0x20)` compared a signed `Byte` against an
+   `Int`, so every byte with the high bit set — the whole of UTF-8 beyond ASCII — was treated as
+   a control byte and skipped: typing `café` into the filter produced `caf`. Fixed with an
+   unsigned comparison, `(b.toInt() and 0xFF) < 0x20`; the check now asserts the round-trip.
+
+Both were found by the check that was written to exercise exactly this surface, and both would
+have been invisible in a quick manual smoke test.
 
 ## 3. Release gate — `pulse --soak 120`
 
@@ -99,6 +119,7 @@ The first soak runs failed, and the failures were real:
    `Options.parse` now forces headless for those modes (a GUI launch is unaffected: `startGui`
    already refuses headless with a friendly message). Re-verified from the rebuilt package:
    `rpm -e pulse && rpm -i … && pulse --selftest` → `SELFTEST PASS · 10 checks`, exit 0.
+   (v1.0.0 ran 10 checks; this branch adds four TUI checks for 14 — see §2.)
 
 ## 5. Painted-screen review
 
@@ -111,8 +132,9 @@ corrected in three repair passes until no label clipped, overlapped or ran off a
 
 * **RPM:** Package checksum verification passed. Installed on Ubuntu ARM64 with RPM dependency
   checks bypassed (the host uses APT), matched the installed JAR to the build, and ran
-  `pulse --selftest`: 10 checks passed. The launcher also opened a visible Swing window under
-  Xvfb and created an isolated SQLite database. Fedora/RHEL dependency resolution is not covered here.
+  `pulse --selftest`: 10 checks passed (the v1.0.0 count; the TUI branch runs 14). The launcher
+  also opened a visible Swing window under Xvfb and created an isolated SQLite database.
+  Fedora/RHEL dependency resolution is not covered here.
 * **Windows EXE and ZIP:** Built with NSIS and 7-Zip on Linux. Extracted installer files were
   compared byte-for-byte with the staged launcher, JAR and key JVM files; the ZIP passed `7z t`.
   No Windows installation, interactive launch, or uninstall was run here.
