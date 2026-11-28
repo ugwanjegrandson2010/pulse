@@ -89,18 +89,22 @@ private class Options(
             while (i < args.size) {
                 when (val a = args[i]) {
                     "--headless-preview" -> { o.previewDir = args.getOrNull(++i) ?: "build/preview"; o.headless = true }
-                    "--selftest" -> o.selftest = true
+                    // The acceptance modes never open a window. Forcing headless here (rather
+                    // than relying on the caller to pass -Djava.awt.headless=true) is what makes
+                    // `pulse --selftest` work from a package on a headless JRE, where loading the
+                    // X11 AWT toolkit dies with UnsatisfiedLinkError on libawt_xawt.so.
+                    "--selftest" -> { o.selftest = true; o.headless = true }
                     "--headless" -> o.headless = true
                     "--demo" -> o.demo = args.getOrNull(++i) ?: "dev"
                     "--theme" -> o.theme = args.getOrNull(++i)
                     "--data" -> o.dataDir = args.getOrNull(++i)
                     "--assets" -> o.assets = args.getOrNull(++i)
                     "--only" -> o.only = args.getOrNull(++i)
-                    "--soak" -> o.soakSec = args.getOrNull(++i)?.toIntOrNull() ?: 60
+                    "--soak" -> { o.soakSec = args.getOrNull(++i)?.toIntOrNull() ?: 60; o.headless = true }
                     "--help", "-h" -> o.help = true
                     else -> if (a.startsWith("--demo=")) o.demo = a.substringAfter('=')
                     else if (a.startsWith("--theme=")) o.theme = a.substringAfter('=')
-                    else if (a.startsWith("--soak=")) o.soakSec = a.substringAfter('=').toIntOrNull()
+                    else if (a.startsWith("--soak=")) { o.soakSec = a.substringAfter('=').toIntOrNull(); o.headless = true }
                 }
                 i++
             }
