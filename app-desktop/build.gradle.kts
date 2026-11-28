@@ -9,8 +9,8 @@ kotlin {
 
 dependencies {
     implementation(project(":core"))
+    implementation(project(":store-jdbc"))
     implementation(project(":platform-desktop"))
-    runtimeOnly("org.xerial:sqlite-jdbc:3.49.1.0")
 }
 
 application {

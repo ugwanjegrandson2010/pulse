@@ -1,7 +1,7 @@
 package dev.pulse.core.transfer
 
 import dev.pulse.core.metrics.Chunk
-import dev.pulse.core.store.SqliteStore
+import dev.pulse.core.store.Store
 import kotlin.math.floor
 
 data class SyncReport(
@@ -26,7 +26,7 @@ data class SyncReport(
  * most samples. Devices are never averaged: each segment carries its own origin UUID.
  */
 class SyncEngine(
-    private val store: SqliteStore,
+    private val store: Store,
     private val deviceId: String,
     private val key: ByteArray? = null
 ) {

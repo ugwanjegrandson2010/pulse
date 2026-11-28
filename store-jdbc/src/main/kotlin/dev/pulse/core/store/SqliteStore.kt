@@ -2,7 +2,6 @@ package dev.pulse.core.store
 
 import dev.pulse.core.metrics.Bucket
 import dev.pulse.core.metrics.Chunk
-import dev.pulse.core.metrics.ChunkSink
 import dev.pulse.core.metrics.HistoryPoint
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -16,7 +15,7 @@ import java.sql.DriverManager
  * the sampler writes on its own thread while the UI reads, and SQLite handles this well as long
  * as we do not interleave statements on the same connection.
  */
-class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
+class SqliteStore(private val file: Path) : Store {
 
     private val lock = Any()
     private val conn: Connection
@@ -214,7 +213,7 @@ class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
         }
     }
 
-    fun readSeries(series: String, fromSec: Long, toSec: Long, res: Int, origin: String = "local"): List<Bucket> =
+    override fun readSeries(series: String, fromSec: Long, toSec: Long, res: Int, origin: String): List<Bucket> =
         synchronized(lock) {
             val sid = seriesId(series, "", "")
             if (sid < 0) return emptyList()
@@ -243,10 +242,10 @@ class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
             out
         }
 
-    fun readPoints(series: String, fromSec: Long, toSec: Long, res: Int, origin: String = "local"): List<HistoryPoint> =
+    override fun readPoints(series: String, fromSec: Long, toSec: Long, res: Int, origin: String): List<HistoryPoint> =
         readSeries(series, fromSec, toSec, res, origin).map { HistoryPoint(it.startSec, it.avg, it.min, it.max, it.count) }
 
-    fun availableResolutions(series: String): List<Int> = synchronized(lock) {
+    override fun availableResolutions(series: String): List<Int> = synchronized(lock) {
         val sid = seriesId(series, "", "")
         if (sid < 0) return emptyList()
         val out = ArrayList<Int>()
@@ -257,13 +256,13 @@ class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
         out
     }
 
-    fun bestResolution(spanSec: Long): Int = when {
+    override fun bestResolution(spanSec: Long): Int = when {
         spanSec <= 3 * 3600 -> 10
         spanSec <= 3 * 86_400 -> 60
         else -> 900
     }
 
-    fun prune(nowSec: Long) {
+    override fun prune(nowSec: Long) {
         val cut = mapOf(10 to nowSec - 24 * 3600L, 60 to nowSec - 7 * 86_400L, 900 to nowSec - 90 * 86_400L)
         synchronized(lock) {
             for ((res, before) in cut) {
@@ -276,7 +275,7 @@ class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
     }
 
     /** Reconstruct stored chunks for export/sync without expanding to individual buckets. */
-    fun exportChunks(fromSec: Long, toSec: Long, res: Int): List<Chunk> = synchronized(lock) {
+    override fun exportChunks(fromSec: Long, toSec: Long, res: Int): List<Chunk> = synchronized(lock) {
         val out = ArrayList<Chunk>()
         conn.prepareStatement(
             """SELECT c.origin, s.key, c.start_ts, c.avg_blob, c.min_blob, c.max_blob
@@ -297,7 +296,7 @@ class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
         out
     }
 
-    fun originLabels(): Map<String, String> = synchronized(lock) {
+    override fun originLabels(): Map<String, String> = synchronized(lock) {
         val out = HashMap<String, String>()
         conn.createStatement().use { st ->
             st.executeQuery("SELECT id,label FROM origin").use { rs -> while (rs.next()) out[rs.getString(1)] = rs.getString(2) }
@@ -305,7 +304,7 @@ class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
         out
     }
 
-    fun stats(): StoreStats = synchronized(lock) {
+    override fun stats(): StoreStats = synchronized(lock) {
         var chunks = 0L
         var series = 0
         conn.createStatement().use { st ->
@@ -315,20 +314,20 @@ class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
         StoreStats(chunks, series, if (Files.exists(file)) Files.size(file) else 0)
     }
 
-    fun putSetting(key: String, value: String) = synchronized(lock) {
+    override fun putSetting(key: String, value: String): Unit = synchronized(lock) {
         conn.prepareStatement(
             "INSERT INTO setting(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value"
         ).use { ps -> ps.setString(1, key); ps.setString(2, value); ps.executeUpdate() }
     }
 
-    fun getSetting(key: String, default: String? = null): String? = synchronized(lock) {
+    override fun getSetting(key: String, default: String?): String? = synchronized(lock) {
         conn.prepareStatement("SELECT value FROM setting WHERE key=?").use { ps ->
             ps.setString(1, key)
             ps.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else default }
         }
     }
 
-    fun putSpec(section: String, json: String) = synchronized(lock) {
+    override fun putSpec(section: String, json: String): Unit = synchronized(lock) {
         conn.prepareStatement(
             """INSERT INTO spec_cache(section,collected_at,payload_json) VALUES (?,?,?)
                ON CONFLICT(section) DO UPDATE SET collected_at=excluded.collected_at, payload_json=excluded.payload_json"""
@@ -338,14 +337,14 @@ class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
         }
     }
 
-    fun getSpec(section: String): String? = synchronized(lock) {
+    override fun getSpec(section: String): String? = synchronized(lock) {
         conn.prepareStatement("SELECT payload_json FROM spec_cache WHERE section=?").use { ps ->
             ps.setString(1, section)
             ps.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
         }
     }
 
-    fun addAnnotation(atSec: Long, label: String, kind: String = "user"): Long = synchronized(lock) {
+    override fun addAnnotation(atSec: Long, label: String, kind: String): Long = synchronized(lock) {
         conn.prepareStatement("INSERT INTO annotation(at,label,kind,created_at) VALUES (?,?,?,?)").use { ps ->
             ps.setLong(1, atSec); ps.setString(2, label); ps.setString(3, kind)
             ps.setLong(4, System.currentTimeMillis()); ps.executeUpdate()
@@ -355,7 +354,7 @@ class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
         }
     }
 
-    fun annotations(fromSec: Long, toSec: Long): List<AnnotationRow> = synchronized(lock) {
+    override fun annotations(fromSec: Long, toSec: Long): List<AnnotationRow> = synchronized(lock) {
         val out = ArrayList<AnnotationRow>()
         conn.prepareStatement("SELECT id,at,label,kind FROM annotation WHERE at BETWEEN ? AND ? ORDER BY at").use { ps ->
             ps.setLong(1, fromSec); ps.setLong(2, toSec)
@@ -366,7 +365,7 @@ class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
         out
     }
 
-    fun logAction(pid: Long, start: Long, name: String, action: String, result: String, elevated: Boolean) =
+    override fun logAction(pid: Long, start: Long, name: String, action: String, result: String, elevated: Boolean): Unit =
         synchronized(lock) {
             conn.prepareStatement(
                 "INSERT INTO action_log(at,action,target_pid,target_start,target_name,result,elevated) VALUES (?,?,?,?,?,?,?)"
@@ -377,7 +376,7 @@ class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
             }
         }
 
-    fun recentActions(limit: Int = 50): List<ActionRow> = synchronized(lock) {
+    override fun recentActions(limit: Int): List<ActionRow> = synchronized(lock) {
         val out = ArrayList<ActionRow>()
         conn.prepareStatement(
             "SELECT at,action,target_pid,target_name,result,elevated FROM action_log ORDER BY id DESC LIMIT ?"
@@ -416,6 +415,3 @@ class SqliteStore(private val file: Path) : ChunkSink, AutoCloseable {
     }
 }
 
-data class StoreStats(val chunks: Long, val series: Int, val bytes: Long)
-data class AnnotationRow(val id: Long, val atSec: Long, val label: String, val kind: String)
-data class ActionRow(val atMs: Long, val action: String, val pid: Long, val name: String, val result: String, val elevated: Boolean)

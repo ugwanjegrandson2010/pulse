@@ -1,7 +1,7 @@
 package dev.pulse.platform
 
 import dev.pulse.core.model.ProcessSample
-import dev.pulse.core.store.SqliteStore
+import dev.pulse.core.store.Store
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
  *     see what was done, even when the action failed.
  *  4. Nothing is escalated silently: permission failures return [ActionResult.needsElevation].
  */
-class ProcessActions(private val store: SqliteStore? = null) {
+class ProcessActions(private val store: Store? = null) {
 
     fun execute(action: ProcessAction, sample: ProcessSample): ActionResult {
         if (sample.pid <= 1) return fail(action, sample, "Refusing to act on PID ${sample.pid}")

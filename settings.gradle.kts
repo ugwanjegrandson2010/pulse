@@ -18,5 +18,7 @@ dependencyResolutionManagement {
 rootProject.name = "pulse"
 
 include(":core")
+include(":store-jdbc")
+include(":remote-http")
 include(":platform-desktop")
 include(":app-desktop")

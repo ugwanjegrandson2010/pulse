@@ -167,7 +167,7 @@ repositories are built, signed and verified is in [docs/PACKAGING.md](docs/PACKA
 | `Pulse-1.0.0-windows-x64.exe` + `pulse-1.0.0-windows-x64.zip` | `packaging/windows/build-exe.sh` + NSIS | Any host with `makensis` and `7z`; bundles Temurin 17 x64 |
 | `Pulse-1.0.0-macos-arm64.dmg`, `Pulse-1.0.0-macos-x64.dmg` | `packaging/macos/build-dmg.sh` | macOS only, on Apple Silicon and Intel respectively |
 | Windows `.msi` | `packaging/windows/build-msi.ps1` + WiX | Windows (optional; not a release asset) |
-| Android `.apk` | scoped to a follow-up release | not built in v1.0.0 |
+| Android `.apk` | `android/` (standalone Gradle build) | Written, **not built**: needs the Android SDK and an x86_64 `aapt2`, neither of which exists on this host. See `docs/ANDROID.md`. |
 | `SHA256SUMS` | `packaging/checksums.sh` | Any OS |
 | apt repository | `packaging/repo/build-apt-repo.sh` (`apt-ftparchive` + `gpg`) | Any host with `apt-utils` |
 | pacman repository | `packaging/repo/build-arch-repo.sh` (`repo-add --sign`) | Any host with `pacman-package-manager` |
@@ -185,17 +185,23 @@ ships, will be sideload-only with a project-owned keystore and two flavours: `lo
 ## Repository layout
 
 ```
-core/                 platform-independent model, metrics, rollups, store, charts, alerts,
-                      insights, pipeline, demo machine, transfer/backup/sync
+core/                 platform-independent model, metrics, rollups, charts, alerts, insights,
+                      pipeline, demo machine, transfer/backup/sync, and the Store contract
+store-jdbc/           the SQLite/JDBC Store implementation, kept out of :core so a platform
+                      without JDBC (Android) can depend on :core
+remote-http/          the WebDAV and S3 remote stores, kept out of :core because java.net.http
+                      does not exist on Android
 platform-desktop/     LinuxProbe (/proc, /sys, DMI, hwmon), OshiProbe (Windows/macOS),
                       DemoProbe, EmptyProbe, ProcessActions
 app-desktop/          AppState, Java2D design system, 17 screens, shell, tray, CLI, selftest
+android/              Android app: standalone Gradle build, Compose UI, /proc probe.
+                      Written but not built here — see docs/ANDROID.md
 assets/fonts/         Inter and JetBrains Mono (SIL Open Font License)
 packaging/            tarball, .deb, .rpm, NSIS installer, macOS .dmg, checksums
 packaging/repo/       signed apt + pacman repositories, install page, verification
 packaging/aur/        Arch User Repository PKGBUILD for pulse-monitor-bin
-docs/                 implementation notes, packaging, third-party licences, test evidence
-ci/                   GitHub Actions workflow, parked outside .github/workflows (see ci/README.md)
+docs/                 implementation notes, packaging, Android, third-party licences, test evidence
+ci/                   GitHub Actions workflows, parked outside .github/workflows (see ci/README.md)
 ```
 
 Why Java2D/Swing rather than Compose Multiplatform on desktop, and what that costs, is documented
@@ -224,7 +230,9 @@ Application code: MIT (see `LICENSE`). Bundled fonts: SIL Open Font License 1.1 
 - The RPM ran its packaged selftest on a Linux ARM64 container. The Windows EXE and ZIP are
   cross-built and checked on Linux; Windows install, launch, and uninstall still need native
   verification. Native macOS DMGs must pass a mount and bundled-launcher selftest before release.
-- The Android application is scoped for a follow-up release; no APK is attached to v1.0.0.
+- The Android application lives in `android/` as a standalone build. Its Kotlin has never been
+  compiled: this host has no Android SDK and no aarch64 `aapt2`, so no APK is built, attached or
+  claimed. See [docs/ANDROID.md](docs/ANDROID.md).
 - Tray integration requires a desktop session with a system tray. In headless sessions Pulse
   deliberately paints PNGs instead of creating a window, and S17 documents that.
 - Privileged sensors (some temperatures, per-process GPU memory on Windows) require the signed

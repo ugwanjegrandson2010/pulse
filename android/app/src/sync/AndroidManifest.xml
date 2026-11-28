@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The `sync` flavour adds exactly one thing over `local`: the INTERNET permission, for the
+  user-owned remote backup transport. Nothing else differs, and the merge is additive, so
+  `local` still ships with no permissions at all.
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+</manifest>
