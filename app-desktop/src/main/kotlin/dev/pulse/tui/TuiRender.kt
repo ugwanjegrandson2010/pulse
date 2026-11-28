@@ -379,7 +379,8 @@ object TuiRender {
         right += v.clock to Style(Fg.TEXT, Bg.HDR)
         placeRight(buf, 0, v.cols, right)
 
-        // Row 1: screen tabs.
+        // Row 1: screen tabs. The right-hand status is only drawn when it cannot collide with
+        // them — on a narrow terminal the tab bar wins, because it is the primary navigation.
         var tx = 1
         for (screen in TuiScreen.entries) {
             val active = screen == v.screen
@@ -388,11 +389,13 @@ object TuiRender {
             buf.put(tx, 1, label, style)
             tx += FrameBuf.width(label) + 1
         }
-        placeRight(buf, 1, v.cols, listOf(
+        val tabRight = listOf(
             "${v.intervalMs / 1000.0} s" to Style(Fg.DIM, Bg.HDR),
             "  │  " to Style(Fg.FAINT, Bg.HDR),
             v.probeNote to Style(Fg.FAINT, Bg.HDR)
-        ))
+        )
+        val tabRightW = tabRight.sumOf { FrameBuf.width(it.first) }
+        if (tx < v.cols - tabRightW - 2) placeRight(buf, 1, v.cols, tabRight)
 
         // Row 2: hairline.
         buf.fill(0, 2, v.cols, 1, '─', Style(Fg.FAINT))

@@ -395,6 +395,15 @@ private fun selftest(): Int {
                     val view = state.buildView(cols, rows, ColorDepth.C256, System.currentTimeMillis())
                     val frame = TuiRender.render(view).toFrame(Palette(ColorDepth.C256, view.dark))
                     require(frame.contains("PULSE")) { "header missing at ${cols}x${rows} on ${screen.name}" }
+                    // The tab bar is the primary navigation: where it fits, every screen must be
+                    // reachable by name and the right-hand header status must not overwrite it.
+                    if (cols >= 80) {
+                        for (tab in TuiScreen.entries) {
+                            require(frame.contains(tab.title)) {
+                                "tab '${tab.title}' missing at ${cols}x${rows} on ${screen.name}"
+                            }
+                        }
+                    }
                 }
             }
             // Below 60x18 the layout refuses to fake it and says why.
@@ -667,7 +676,9 @@ private fun startTui(opts: Options): Int {
         val db = SqliteStore(dataDir.resolve("pulse.db"))
         store = db
         val pipeline = MonitorPipeline(ringCapacity = 4096)
-        val rollup = RollupPipeline("local", db)
+        // In demo mode the samples are synthetic, so nothing is persisted: the History screen
+        // says so, and the user's real history is never polluted with demo data.
+        val rollup = if (scenario != null) null else RollupPipeline("local", db)
         Tui(pipeline, db, probe, rollup, dataDir.toString(), VERSION, scenario != null, opts.frames, depth, note).run()
     } catch (t: Throwable) {
         System.err.println("Pulse TUI unavailable: ${t::class.simpleName}: ${t.message}")

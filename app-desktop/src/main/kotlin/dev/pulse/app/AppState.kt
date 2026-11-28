@@ -235,7 +235,8 @@ class AppState(
         }
         insights = InsightEngine.generate(snap)
         val r = rollup
-        if (r != null && !paused) {
+        // Demo samples are synthetic: never write them into the user's real history.
+        if (r != null && !paused && machine == null) {
             val nowSec = now / 1000
             for ((id, reading) in snap.readings) {
                 if (reading.value != null) r.accept(id, nowSec, reading.value)
