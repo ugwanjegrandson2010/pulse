@@ -123,6 +123,56 @@ corrected in three repair passes until no label clipped, overlapped or ran off a
 * **No `.apk`.** The Android SDK is not installed in this container and the Android build was
   scoped to a follow-up release. No APK is attached to v1.0.0 and none is claimed.
 * **No `.msi`.** The optional WiX build has not been run.
+
+### 6a. Signed package repositories
+
+Both repositories were built with the reference tooling (`repo-add` from pacman 7.1.0 and
+`apt-ftparchive` from apt 3.2.1) and verified with the real clients, not by reading files:
+
+```text
+$ packaging/repo/verify-repos.sh
+Pulse repo verification · key 5BBAED65A236107B2120C054E554F3BA9BB0528B
+
+pacman repository
+  PASS  pacman syncs the database (verifies the .db signature)
+  PASS  pacman resolves pulse-monitor-bin from the database
+  PASS  pacman can locate the package file
+  PASS  database declares the java-runtime dependency
+  PASS  pacman installs the package into a clean root
+  PASS  installed payload is the released jar (sha256 match)
+  PASS  launcher and license are installed
+
+apt repository
+  PASS  apt updates the index (verifies Release/InRelease)
+  PASS  apt resolves pulse from the published repository
+  PASS  Packages index declares the Java dependency
+  PASS  apt downloads the .deb from the repository
+  PASS  downloaded .deb is the released artifact (sha256 match)
+
+REPO VERIFY PASS · 12 gates
+```
+
+The pacman package installs into a clean root and its `opt/pulse/pulse.jar` hashes to
+`9251188a…061603`, the released jar. The apt gate downloads `pulse_1.0.0_arm64.deb` and hashes it
+to `7aa5567f…800923`, the released `.deb`.
+
+### 6b. AUR package builds and its hashes match the release
+
+`packaging/aur/pulse-monitor-bin/PKGBUILD` was built end-to-end with `makepkg` 7.1.0. All four
+pinned sources were fetched from the `v1.0.0` tag and every `sha256sums` entry passed:
+
+```text
+==> Validating source files with sha256sums...
+    pulse-monitor-bin-1.0.0.jar ... Passed
+    dev.pulse.monitor.desktop ... Passed
+    pulse.svg ... Passed
+    LICENSE ... Passed
+==> Finished making: pulse-monitor-bin 1.0.0-1
+```
+
+The resulting package's `opt/pulse/pulse.jar` again hashes to `9251188a…061603`. Submitting to
+the AUR itself needs the maintainer's AUR account and SSH key and is not automated here.
+
 * **No physical desktop session.** Offscreen painting and Xvfb cover rendering and Linux
   window startup, not system tray integration or interactive tests on each target OS.
 * **`cpu.total.pct` is unavailable in this container** — its `/proc/stat` does not advance

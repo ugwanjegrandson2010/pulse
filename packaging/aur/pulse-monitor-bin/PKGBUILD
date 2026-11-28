@@ -1,0 +1,48 @@
+# Maintainer: Pulse maintainers <maintainers@pulse.invalid>
+# Binary package: installs the platform-independent fat jar published on GitHub Releases.
+# Nothing is compiled here; the jar is byte-for-byte the released artifact, and the launcher,
+# desktop entry and icon are fetched from the same release tag.
+pkgname=pulse-monitor-bin
+pkgver=1.0.0
+pkgrel=1
+pkgdesc="Hardware inspector and real-time system monitor (platform-independent jar)"
+arch=('any')
+url="https://github.com/ugwanjegrandson2010/pulse"
+license=('MIT')
+depends=('java-runtime>=17')
+provides=('pulse-monitor')
+options=('!strip')
+source=(
+  "$pkgname-$pkgver.jar::$url/releases/download/v$pkgver/pulse-$pkgver.jar"
+  "dev.pulse.monitor.desktop::$url/raw/v$pkgver/packaging/linux/dev.pulse.monitor.desktop"
+  "pulse.svg::$url/raw/v$pkgver/assets/icons/pulse.svg"
+  "LICENSE::$url/raw/v$pkgver/LICENSE"
+)
+sha256sums=(
+  '9251188a90df646e9b5ce7cd663efe20372063c0450f1650fc0866668b061603'
+  '4d20f799c7e49377f014cd14dc97c26d4e38485b7bfb36d541f6b1bb80e2a55c'
+  'c5a28448a32e8565f474247fc11b7e3db010c9b8c417e2eae82ec0fadd7cfa2c'
+  '0f065504bb085776aebc6da65e61ecf1c51afbc6167a1144b2024640c74e56a4'
+)
+
+package() {
+  install -Dm644 "$srcdir/$pkgname-$pkgver.jar" "$pkgdir/opt/pulse/pulse.jar"
+
+  install -d "$pkgdir/usr/bin"
+  cat > "$pkgdir/usr/bin/pulse" <<'LAUNCH'
+#!/bin/sh
+# Pulse launcher. Uses PULSE_JAVA when set, otherwise the Java on PATH.
+set -e
+JAVA_BIN="${PULSE_JAVA:-java}"
+exec "$JAVA_BIN" -Xmx512m -Dfile.encoding=UTF-8 \
+  -Dpulse.data="${PULSE_DATA:-$HOME/.local/share/pulse}" \
+  -jar /opt/pulse/pulse.jar "$@"
+LAUNCH
+  chmod 0755 "$pkgdir/usr/bin/pulse"
+
+  install -Dm644 "$srcdir/dev.pulse.monitor.desktop" \
+    "$pkgdir/usr/share/applications/dev.pulse.monitor.desktop"
+  install -Dm644 "$srcdir/pulse.svg" \
+    "$pkgdir/usr/share/icons/hicolor/scalable/apps/dev.pulse.monitor.svg"
+  install -Dm644 "$srcdir/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
