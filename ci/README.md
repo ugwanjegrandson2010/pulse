@@ -42,7 +42,7 @@ always comes from that release's tree.
 
 | Job | Runner | Produces |
 | --- | --- | --- |
-| `android` | ubuntu-24.04 | `localDebug` and `syncDebug` APKs, plus a check that the `local` APK declares no permissions |
+| `android` | ubuntu-24.04 | `localDebug` and `syncDebug` APKs, plus a check that the `local` APK declares no `INTERNET` permission while `sync` does |
 
 It needs a runner with the Android SDK: `aapt2` has no aarch64 Linux build, so this repository's
 own container cannot build an APK (see `docs/ANDROID.md`). The Kotlin itself *is* checked here, by

@@ -359,7 +359,7 @@ What the module does contain: a Compose Overview screen over the shared `Monitor
 `/proc` + `BatteryManager` probe, and the two flavours the plan promised — `local` with no
 permissions at all, and `sync` with `INTERNET`, declared in a flavour manifest so the merge is
 genuinely additive. `ci/android.yml` (parked, `actionlint`-clean) builds both APKs and asserts
-that the `local` APK declares no permissions.
+that the `local` APK declares no `INTERNET` permission (the merged manifest still carries two non-network permissions injected by its libraries).
 
 ## 9. Known defects
 

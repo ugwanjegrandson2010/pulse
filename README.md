@@ -221,7 +221,7 @@ next major release, and the model, probes and pipeline are already UI-agnostic.
 - No analytics, no crash reporting, no phone-home, no account.
 - Remote sync is opt-in and targets storage the user configures; Pulse has no server.
 - Serial numbers, MAC addresses and machine identifiers are masked by default.
-- The Android `local` flavour has no `INTERNET` permission at all.
+- The Android `local` flavour declares no `INTERNET` permission, so it cannot open a socket. It is not literally permission-free: its libraries inject an app-private signature permission (`androidx.core`) and `android.permission.DUMP` (`profileinstaller`). `ci/android.yml` asserts the absence of `INTERNET`.
 
 ## License
 

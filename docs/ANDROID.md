@@ -57,7 +57,7 @@ contract stays in `:core`, with `MemoryStore` as the in-memory implementation th
 
 | Flavour | Permissions | Intended use |
 | --- | --- | --- |
-| `local` | **none** | The default. It cannot reach the network, because the merged manifest declares no permissions at all. |
+| `local` | no network permission | The default. It cannot open a socket. Note that "no permissions at all" is not achievable while the app links `androidx.core` (which injects an app-private, signature-level permission for its dynamic receivers) and `profileinstaller` (which injects `android.permission.DUMP`); neither reaches the network, and `ci/android.yml` asserts `INTERNET` is absent. |
 | `sync` | `INTERNET` | The same app plus the user-owned remote backup transport. |
 
 The permission lives in a flavour manifest (`src/sync/AndroidManifest.xml`), not in
