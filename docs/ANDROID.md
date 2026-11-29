@@ -1,6 +1,6 @@
 # Android
 
-Status: **the Kotlin type-checks; no APK has been built.** Read
+Status: **the APKs are built; the app has never been run.** Read
 [Verification status](#verification-status) before believing anything in this directory works.
 
 ## Why it is a separate Gradle build
@@ -57,7 +57,7 @@ contract stays in `:core`, with `MemoryStore` as the in-memory implementation th
 
 | Flavour | Permissions | Intended use |
 | --- | --- | --- |
-| `local` | no network permission | The default. It cannot open a socket. Note that "no permissions at all" is not achievable while the app links `androidx.core` (which injects an app-private, signature-level permission for its dynamic receivers) and `profileinstaller` (which injects `android.permission.DUMP`); neither reaches the network, and `ci/android.yml` asserts `INTERNET` is absent. |
+| `local` | no network permission | The default. It cannot open a socket. Note that "no permissions at all" is not achievable while the app links `androidx.core` (which injects an app-private, signature-level permission for its dynamic receivers) and `profileinstaller` (which injects `android.permission.DUMP`); neither reaches the network, and `.github/workflows/android.yml` asserts `INTERNET` is absent. |
 | `sync` | `INTERNET` | The same app plus the user-owned remote backup transport. |
 
 The permission lives in a flavour manifest (`src/sync/AndroidManifest.xml`), not in
@@ -86,36 +86,43 @@ The permission lives in a flavour manifest (`src/sync/AndroidManifest.xml`), not
 | `:remote-http` (WebDAV, S3) | **verified** — `:remote-http:test` passes (compiles; there are no network tests) |
 | `MemoryStore` (in-memory `Store` for Android and tests) | **verified** — `MemoryStoreTest` passes in `:core:test` |
 | `android/` Kotlin (probe, monitor, Compose UI) | **type-checks** — `packaging/android/typecheck.sh` compiles all five files against a real `android.jar` (API 35), the resolved Compose/AndroidX graph and the Compose compiler plugin |
-| `android/` Gradle, manifest, flavours, resources | **not built** — no `aapt2`, no SDK on this host |
-| An `.apk` | **does not exist yet.** Built by CI; none is attached to any release so far. |
+| `android/` Gradle, manifest, flavours, resources | **built by CI** — `.github/workflows/android.yml` assembles both flavours on the `v1.1.0` tag |
+| An `.apk` | **exists** for v1.1.0: `Pulse-1.1.0-android-local-debug.apk` and `…-sync-debug.apk`, attached to the release. Debug-signed; **never executed** — no device and no emulator. |
 
-The Kotlin has been through a compiler, but not through a *packaging* toolchain. `aapt2` is only
-needed to compile resources, so `packaging/android/typecheck.sh` sidesteps it: it downloads the
-platform `android.jar` (arch-independent bytecode), walks the Compose/AndroidX POM graph to pull
-`classes.jar` out of each AAR — what AGP does internally — and compiles
-`android/app/src/main/kotlin` with the Kotlin compiler and the Compose plugin. It reports
-`ANDROID TYPECHECK PASS`.
+The Kotlin has been through a compiler, and the whole app has been through AGP. `aapt2` has no
+aarch64 Linux build, so the two halves are verified in different places: this host type-checks the
+Kotlin, and CI packages it.
 
-What that does **not** cover: resource compilation, manifest merging, dexing, packaging, and
-whether the app runs. Those still need the Android SDK, which is what `ci/android.yml` provides.
+`packaging/android/typecheck.sh` sidesteps `aapt2` by downloading the platform `android.jar`
+(arch-independent bytecode), walking the Compose/AndroidX POM graph to pull `classes.jar` out of
+each AAR — what AGP does internally — and compiling `android/app/src/main/kotlin` with the Kotlin
+compiler and the Compose plugin. It reports `ANDROID TYPECHECK PASS`.
+
+CI then builds `localDebug` and `syncDebug` on ubuntu-24.04, asserts the `local` APK declares no
+`INTERNET` (and `sync` does), and uploads both. What is still untested is everything that needs a
+device: installation, launch, the Compose UI rendering, and the probe's readings on real hardware.
 
 ## Building it
 
-On an x86_64 Linux host (or CI) with JDK 17 and the Android SDK:
+CI does this on every push to `main` and on every `v*` tag; the APKs land in the run's artifacts.
+
+To reproduce locally on an x86_64 Linux host with JDK 17 and the Android SDK:
 
 ```bash
 export ANDROID_HOME=/path/to/android-sdk
 cd android
-gradle :app:assembleLocalDebug     # no INTERNET permission
-gradle :app:assembleSyncDebug      # INTERNET permission
+gradle :app:assembleLocalDebug     # no INTERNET
+gradle :app:assembleSyncDebug      # INTERNET
+# APKs land in app/build/outputs/apk/<flavour>/debug/
 ```
 
-`ci/android.yml` is the parked workflow that does exactly this; it lives outside
-`.github/workflows/` for the same token-scope reason as `ci/build.yml` (see `ci/README.md`).
+`.github/workflows/android.yml` is the enabled workflow (it was parked in `ci/` until the token
+gained `workflow` scope). `ci/build.yml` is still parked — see `ci/README.md`.
 
 ## Not done yet
 
 * A **persistent** `Store` for Android (SQLite via `android.database.sqlite` or Room). History is
   session-only today.
 * The remaining desktop screens (Metrics, Hardware, History, Processes) — only Overview exists.
-* An instrumented test and a device/emulator run. No APK has ever been executed.
+* **Running it.** No device and no emulator, so the APKs have never been installed or launched and
+  the Compose UI has never been drawn. Everything above the build is unverified.

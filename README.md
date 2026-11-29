@@ -7,9 +7,9 @@ telemetry of its own.
 
 > **Release status — v1.1.0.** Adds the headless terminal interface (`pulse --tui`) and makes
 > `:core` portable, so the Android build shares the same pipeline. The Linux, Windows and macOS
-> builds share one jar. The Android app is built by the workflow parked in `ci/android.yml`, on a
-> runner that has the Android SDK — see [docs/ANDROID.md](docs/ANDROID.md) for what is and is not
-> verified. See [Known limitations](#known-limitations),
+> builds share one jar. The Android app ships as two debug APKs built by CI from this tag — see
+> [docs/ANDROID.md](docs/ANDROID.md) for what is and is not verified. See
+> [Known limitations](#known-limitations),
 > [docs/IMPLEMENTATION-NOTES.md](docs/IMPLEMENTATION-NOTES.md) and the gate results in
 > [docs/TEST-EVIDENCE.md](docs/TEST-EVIDENCE.md).
 
@@ -170,7 +170,7 @@ repositories are built, signed and verified is in [docs/PACKAGING.md](docs/PACKA
 | `Pulse-1.1.0-windows-x64.exe` + `pulse-1.1.0-windows-x64.zip` | `packaging/windows/build-exe.sh` + NSIS | Any host with `makensis` and `7z`; bundles Temurin 17 x64 |
 | `Pulse-1.1.0-macos-arm64.dmg`, `Pulse-1.1.0-macos-x64.dmg` | `packaging/macos/build-dmg.sh` | macOS only, on Apple Silicon and Intel respectively |
 | Windows `.msi` | `packaging/windows/build-msi.ps1` + WiX | Windows (optional; not a release asset) |
-| Android `.apk` | `android/` (standalone Gradle build), built by `ci/android.yml` | The Kotlin **type-checks** via `packaging/android/typecheck.sh`; the APK itself needs the Android SDK and an x86_64 `aapt2`, so CI builds it, not this host. See `docs/ANDROID.md`. |
+| Android `.apk` | `android/` (standalone Gradle build), built by `.github/workflows/android.yml` | Two debug APKs — `local` with no `INTERNET`, `sync` with it — are attached to v1.1.0. The Kotlin also type-checks on any host via `packaging/android/typecheck.sh`. **Never executed**: no device or emulator. See `docs/ANDROID.md`. |
 | `SHA256SUMS` | `packaging/checksums.sh` | Any OS |
 | apt repository | `packaging/repo/build-apt-repo.sh` (`apt-ftparchive` + `gpg`) | Any host with `apt-utils` |
 | pacman repository | `packaging/repo/build-arch-repo.sh` (`repo-add --sign`) | Any host with `pacman-package-manager` |
@@ -221,7 +221,7 @@ next major release, and the model, probes and pipeline are already UI-agnostic.
 - No analytics, no crash reporting, no phone-home, no account.
 - Remote sync is opt-in and targets storage the user configures; Pulse has no server.
 - Serial numbers, MAC addresses and machine identifiers are masked by default.
-- The Android `local` flavour declares no `INTERNET` permission, so it cannot open a socket. It is not literally permission-free: its libraries inject an app-private signature permission (`androidx.core`) and `android.permission.DUMP` (`profileinstaller`). `ci/android.yml` asserts the absence of `INTERNET`.
+- The Android `local` flavour declares no `INTERNET` permission, so it cannot open a socket. It is not literally permission-free: its libraries inject an app-private signature permission (`androidx.core`) and `android.permission.DUMP` (`profileinstaller`). `.github/workflows/android.yml` asserts the absence of `INTERNET`.
 
 ## License
 
@@ -234,9 +234,10 @@ Application code: MIT (see `LICENSE`). Bundled fonts: SIL Open Font License 1.1 
 - The RPM ran its packaged selftest on a Linux ARM64 container. The Windows EXE and ZIP are
   cross-built and checked on Linux; Windows install, launch, and uninstall still need native
   verification. Native macOS DMGs must pass a mount and bundled-launcher selftest before release.
-- The Android application lives in `android/` as a standalone build. Its Kotlin has never been
-  compiled: this host has no Android SDK and no aarch64 `aapt2`, so no APK is built, attached or
-  claimed. See [docs/ANDROID.md](docs/ANDROID.md).
+- The Android APKs are built and attached, but **have never been run**: there is no device and no
+  emulator here, so installation, launch and the Compose UI are unverified. This host also cannot
+  build an APK at all (`aapt2` has no aarch64 Linux build), which is why CI does it. See
+  [docs/ANDROID.md](docs/ANDROID.md).
 - Tray integration requires a desktop session with a system tray. In headless sessions Pulse
   deliberately paints PNGs instead of creating a window, and S17 documents that.
 - Privileged sensors (some temperatures, per-process GPU memory on Windows) require the signed

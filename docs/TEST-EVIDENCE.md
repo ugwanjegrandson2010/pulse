@@ -349,17 +349,26 @@ Google's Maven: the `linux`, `osx` and `windows` classifiers return HTTP 200 whi
 returns 404, and Ubuntu's `android-sdk-build-tools` depends on `aapt`, `aidl`, `apksigner` and
 `zipalign` rather than `aapt2`. There is also no device or emulator here.
 
-So the Kotlin is type-checked instead of built: `packaging/android/typecheck.sh` compiles all five
-files against a real `android.jar` (API 35), the resolved Compose/AndroidX graph and the Compose
-compiler plugin, and reports **`ANDROID TYPECHECK PASS`**. That covers the Kotlin and nothing else
-— not resources, not dexing, not packaging — so **no APK is claimed here**;
-`ci/android.yml` builds it on a runner that has the SDK. See [docs/ANDROID.md](ANDROID.md).
+So the Kotlin is type-checked here and packaged in CI. `packaging/android/typecheck.sh` compiles
+all five files against a real `android.jar` (API 35), the resolved Compose/AndroidX graph and the
+Compose compiler plugin, and reports **`ANDROID TYPECHECK PASS`**. `.github/workflows/android.yml`
+then assembles both flavours on ubuntu-24.04 (which has `aapt2`) and asserts the `local` APK
+declares no `INTERNET`.
+
+Both APKs are attached to v1.1.0 and were re-checked here, independently of CI: each contains
+`AndroidManifest.xml`, `resources.arsc` and `dev.pulse.android.MainActivity`; the `local` manifest
+contains no `INTERNET` and the `sync` manifest does; the only other permissions are the two the
+libraries inject (`androidx.core`'s app-private signature permission and `profileinstaller`'s
+`DUMP`). What remains untested is everything that needs a device — installation, launch and the
+Compose UI. See [docs/ANDROID.md](ANDROID.md).
 
 What the module does contain: a Compose Overview screen over the shared `MonitorPipeline`, an
 `/proc` + `BatteryManager` probe, and the two flavours the plan promised — `local` with no
-permissions at all, and `sync` with `INTERNET`, declared in a flavour manifest so the merge is
-genuinely additive. `ci/android.yml` (parked, `actionlint`-clean) builds both APKs and asserts
-that the `local` APK declares no `INTERNET` permission (the merged manifest still carries two non-network permissions injected by its libraries).
+no `INTERNET`, and `sync` with it, declared in a flavour manifest so the merge is genuinely
+additive. `.github/workflows/android.yml` (`actionlint`-clean) built both APKs from the `v1.1.0`
+tag and asserted that the `local` APK declares no `INTERNET` (the merged manifest still carries
+two non-network permissions injected by its libraries, so "no permissions at all" was never true
+and is no longer claimed).
 
 ## 9. Known defects
 
