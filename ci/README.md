@@ -31,25 +31,19 @@ or paste the file into the Actions tab in the web UI.
 | `release` | ubuntu-24.04 | collects artifacts on a `v*` tag |
 
 Android is intentionally absent from `build.yml`: the Android app is a separate standalone build
-under `android/`, and `android.yml` (also parked here) builds it on a runner that has the SDK.
-Neither file is part of the root Gradle build.
+under `android/`, and its workflow lives at `.github/workflows/android.yml` (enabled — it was
+parked in `ci/` until the token gained `workflow` scope).
 
 ## The Android workflow
 
-`android.yml` builds both flavours and proves the `local` one is private.
+`.github/workflows/android.yml` builds both flavours and proves the `local` one is private. It
+runs on pushes to `main` and on `v*` tags, with no `paths` filter, so an APK attached to a release
+always comes from that release's tree.
 
 | Job | Runner | Produces |
 | --- | --- | --- |
 | `android` | ubuntu-24.04 | `localDebug` and `syncDebug` APKs, plus a check that the `local` APK declares no permissions |
 
-Enable it the same way:
-
-```sh
-mkdir -p .github/workflows
-git mv ci/android.yml .github/workflows/android.yml
-git commit -m "ci: enable the android workflow" && git push
-```
-
-The first run is expected to find compile errors: the module has never been through a compiler.
-Fixing them is the point of the workflow. See `docs/ANDROID.md` for why it cannot be built in
-this repository's own container.
+It needs a runner with the Android SDK: `aapt2` has no aarch64 Linux build, so this repository's
+own container cannot build an APK (see `docs/ANDROID.md`). The Kotlin itself *is* checked here, by
+`packaging/android/typecheck.sh`.
