@@ -51,7 +51,7 @@ jobs:
           "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
           "$SDKMANAGER" --list_installed | sed -n '1,20p'
 
-      - name: Build local (no permissions) and sync (INTERNET) debug APKs
+      - name: Build local (no network) and sync (INTERNET) debug APKs
         working-directory: android
         run: gradle --no-daemon :app:assembleLocalDebug :app:assembleSyncDebug
 
@@ -89,5 +89,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: pulse-android-apk
-          path: android/app/build/outputs/apk/*/*.apk
+          path: android/app/build/outputs/apk/*/*/*.apk
           if-no-files-found: warn
