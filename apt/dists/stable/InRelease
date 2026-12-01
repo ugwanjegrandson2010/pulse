@@ -1,0 +1,41 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Architectures: arm64
+Codename: stable
+Components: main
+Date: Tue, 01 Dec 2026 21:48:30 +0000
+Description: Pulse package repository
+Label: Pulse
+Origin: Pulse
+Suite: stable
+MD5Sum:
+ 9dd198bccf80d224969660ed2fa3213b              172 Release
+ c87ae7812edad3543bdc2b2b55f7167a              951 main/binary-arm64/Packages
+ 103746f17a23f9a68c872fecd1c9eb07              649 main/binary-arm64/Packages.gz
+SHA1:
+ 5c1075fe368cdaf8d683ecaba489c155dad56149              172 Release
+ 88805e996ceda6142a9ea90e916b1bf792908e86              951 main/binary-arm64/Packages
+ 1edf379d0a300ee223e8a62bd944662bc04f5e0c              649 main/binary-arm64/Packages.gz
+SHA256:
+ abc263f40dd76e5158b9ee4129db75a74408a04af28f9b4c7c1e9faba7ada700              172 Release
+ ccf9e6c4c9a2e4d20177ab3c0ee143d0d2b550012324ab2b60507e2b68a68355              951 main/binary-arm64/Packages
+ e19bc6cf47bc21a23175e78a2608ddc08caf6c18f215a08483cbf141cabf4cf7              649 main/binary-arm64/Packages.gz
+SHA512:
+ a815eda1a09c104771fd6651e37729ff39a54bb4e8631e8a3657f08e015db1d490692b6d02aa04f48c7b53b9a7b50ba33432b07261f4b5cbe49dd1c9c030d89e              172 Release
+ 812bbd4af1ec49f5ace9d3dce923db23abe36bdc41fde7898b6c94bdb26e25995dc3d6777c415958f47ba1303c847e55c8b7588f54e92cce4a147b3b2aa2892d              951 main/binary-arm64/Packages
+ 23ee9d78ec87c121bac60dfc99f876e5e6e469866a01d72c53ba34304e4bfdbdf87b77f6fa025c6be4d04df4a96cc997c1906c8b2133a89035ee697f6ed7faef              649 main/binary-arm64/Packages.gz
+-----BEGIN PGP SIGNATURE-----
+
+iQGzBAEBCAAdFiEEnzFJ8xhj8OcODvQwvsuw6m4SeEkFAmsPQK4ACgkQvsuw6m4S
+eEkuQwv/dWkW8tMWZiz2Z3SgnxrsQf8azkF8qTO1SjpLJv3BbVh9oBKtQSKlEDlp
+pWUAEGCCdsNGXO5y1caYxNCH0SDgHmQ9ioAEF0vV1WpjYt+VV1uML4SMkQFTFOHQ
+9o7bUMtAssLCo3GFlSNgHhNTtWZfF3ZLC846NvzII6JA+2hnZC4ME71zs4OIIaJB
+8zqOMkxiWEA86ozA/3n7HEzhv4P3pqi2mNA6mEfyyFPe70W442sLDGRd+xq7xqMl
+b259RQyI0hgb16qKFrqjTHm3BB7zG03zzrk6Mr233L2/dp/C2Qw8WIqlUjEsel8t
+i6k6O7UnxU5E+9ap1psEpW+ocl6WZzPUDGaloOZ7BZUdPEhLBvGT1Mg1/gNEkjVR
+AgvqRufy22z8iwVA0nv0BfzrFbSa2OID1qtAwaTpH9WdSBsvCx0pmj7JifC/tcA3
+lfCMoiH97MydS4XRH7W6GX4mCPnR8f0oIPB9Ok8Q4BcjF4sxGKsGcExr4B5EN56n
+KecLwc6N
+=8HFp
+-----END PGP SIGNATURE-----

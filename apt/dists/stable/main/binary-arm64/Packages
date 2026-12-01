@@ -1,0 +1,22 @@
+Package: pulse
+Architecture: arm64
+Version: 1.2.0
+Priority: optional
+Section: utils
+Maintainer: Pulse maintainers <maintainers@pulse.invalid>
+Installed-Size: 24620
+Depends: java17-runtime | openjdk-17-jre
+Recommends: libnotify4
+Filename: pool/main/p/pulse/pulse_1.2.0_arm64.deb
+Size: 24293662
+MD5sum: 69ff38be9685829be08677c587f5b6d5
+SHA1: 91432bc5602bd900f4bc90f8b36403d5b01df216
+SHA256: aaeb59d28075fc2e13279604e9b3c85a20201697ad5d442167e50e13e3589bc8
+SHA512: 0f13eb2125614d6317f966a056b3f5e5912ceb6fe79de5e9cb981b9b7fea12807ae0db0566ca742f2648a293d1089e7360ec66c0b8fa470b6e356b6c2ee76bf5
+Description: Hardware inspector and real-time system monitor
+ Pulse reports hardware specifications (CPU, memory, GPU, storage, network,
+ firmware) and monitors CPU, memory, disk, network, GPU and battery in real
+ time, with local history, process inspection and user-owned backup/sync.
+ .
+ This build is unsigned. Verify it against the published SHA256SUMS.
+

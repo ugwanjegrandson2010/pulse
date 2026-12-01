@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pulse · package repositories</title>
+<style>
+  :root {
+    --bg: #07080c; --panel: rgba(255,255,255,.045); --line: rgba(255,255,255,.10);
+    --text: #e6eaf0; --dim: #8a96a6; --faint: #5c6676;
+    --accent: #56c8fc; --accent2: #a88cfa; --ok: #40c896; --warn: #f4be46;
+    --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text); font-family: var(--sans);
+    line-height: 1.6; -webkit-font-smoothing: antialiased;
+    background-image:
+      radial-gradient(900px 500px at 12% -10%, rgba(86,200,252,.16), transparent 60%),
+      radial-gradient(800px 480px at 92% 0%, rgba(168,140,250,.14), transparent 60%);
+    background-attachment: fixed;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 64px 24px 96px; }
+  header h1 {
+    margin: 0; font-size: 40px; letter-spacing: -.02em; font-weight: 700;
+    background: linear-gradient(92deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  header p { color: var(--dim); margin: 8px 0 0; font-size: 17px; }
+  .card {
+    margin-top: 28px; padding: 22px 24px; border: 1px solid var(--line); border-radius: 16px;
+    background: var(--panel); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  }
+  .card h2 { margin: 0 0 4px; font-size: 16px; letter-spacing: .01em; }
+  .card .sub { color: var(--faint); font-size: 13px; margin: 0 0 14px; }
+  pre {
+    margin: 0; padding: 14px 16px; border-radius: 11px; overflow-x: auto;
+    background: rgba(0,0,0,.42); border: 1px solid var(--line);
+    font-family: var(--mono); font-size: 13px; line-height: 1.65; color: #d7dee8;
+  }
+  pre .c { color: var(--faint); }
+  pre .k { color: var(--accent); }
+  code.inline { font-family: var(--mono); font-size: 12.5px; background: rgba(255,255,255,.07);
+    padding: 1px 6px; border-radius: 6px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 14px; }
+  .pill { font-family: var(--mono); font-size: 12px; color: var(--dim);
+    border: 1px solid var(--line); border-radius: 999px; padding: 3px 11px; }
+  .pill b { color: var(--text); font-weight: 600; }
+  .fp { font-family: var(--mono); font-size: 12.5px; color: var(--ok); word-break: break-all; }
+  footer { margin-top: 44px; color: var(--faint); font-size: 13px; border-top: 1px solid var(--line); padding-top: 20px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .note { color: var(--warn); font-size: 13px; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Pulse</h1>
+    <p>Hardware inspector and real-time system monitor. Signed package repositories for Debian, Ubuntu and Arch Linux.</p>
+    <div class="row">
+      <span class="pill"><b>v1.2.0</b></span>
+      <span class="pill">MIT</span>
+      <span class="pill">no telemetry</span>
+      <span class="pill">JRE 17+</span>
+    </div>
+  </header>
+
+  <div class="card">
+    <h2>1 · Trust the signing key</h2>
+    <p class="sub">Both repositories are signed with the same key. Import it once.</p>
+    <pre><span class="c"># Debian / Ubuntu — drop the key into apt's keyring</span>
+curl -fsSL https://ugwanjegrandson2010.github.io/pulse/key/pulse-repo.asc \
+  | sudo gpg --dearmor -o /usr/share/keyrings/pulse.gpg
+
+<span class="c"># Arch Linux — import it into pacman's keyring and sign it locally</span>
+curl -fsSL https://ugwanjegrandson2010.github.io/pulse/key/pulse-repo.asc \
+  | sudo pacman-key --add -
+sudo pacman-key --lsign-key \
+  "$(curl -fsSL https://ugwanjegrandson2010.github.io/pulse/key/fingerprint.txt)"</pre>
+    <div class="row"><span class="fp">fingerprint: <a href="key/fingerprint.txt">key/fingerprint.txt</a></span></div>
+  </div>
+
+  <div class="card">
+    <h2>2 · Add the repository</h2>
+    <p class="sub">Debian and Ubuntu, arm64 today (amd64 joins when its build is published).</p>
+    <pre>echo "deb [signed-by=/usr/share/keyrings/pulse.gpg] \
+https://ugwanjegrandson2010.github.io/pulse/apt stable main" \
+  | sudo tee /etc/apt/sources.list.d/pulse.list
+sudo apt update
+sudo apt install pulse</pre>
+    <p class="sub" style="margin-top:16px">Arch Linux — one repository, one package, <code class="inline">arch=any</code>.</p>
+    <pre>printf '\n[pulse]\nSigLevel = Required DatabaseOptional\nServer = https://ugwanjegrandson2010.github.io/pulse/arch\n' \
+  | sudo tee -a /etc/pacman.conf
+sudo pacman -Sy pulse-monitor-bin</pre>
+  </div>
+
+  <div class="card">
+    <h2>3 · Or install by hand</h2>
+    <p class="sub">The same release, without a repository.</p>
+    <pre><span class="c"># Fedora / RHEL (no repository yet — install the .rpm directly)</span>
+sudo rpm -i pulse-1.2.0-1.noarch.rpm
+
+<span class="c"># Arch, from the PKGBUILD in the repository (AUR submission pending)</span>
+git clone https://github.com/ugwanjegrandson2010/pulse &amp;&amp; cd pulse/packaging/aur/pulse-monitor-bin
+makepkg -si
+
+<span class="c"># Any desktop JRE 17+ — the platform-independent jar</span>
+java -jar pulse-1.2.0.jar</pre>
+    <p class="note">The Windows <code class="inline">.exe</code> and portable <code class="inline">.zip</code> are not code-signed
+    yet: verify them against <code class="inline">SHA256SUMS</code> from the release page.</p>
+  </div>
+
+  <footer>
+    <a href="https://github.com/ugwanjegrandson2010/pulse">Source on GitHub</a> ·
+    <a href="https://github.com/ugwanjegrandson2010/pulse/releases/tag/v1.2.0">Release v1.2.0</a> ·
+    <a href="https://github.com/ugwanjegrandson2010/pulse/blob/main/LICENSE">MIT License</a><br>
+    Every package here is built from a tagged release and verified against its published checksums.
+  </footer>
+</div>
+</body>
+</html>
