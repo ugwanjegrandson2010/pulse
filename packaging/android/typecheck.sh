@@ -72,7 +72,32 @@ object BuildConfig {
 }
 EOF
 
-# ------------------------------------------------------------------ 4. compile
+# ------------------------------------------------------------------ 4. every XML must parse
+# aapt2 is what normally rejects this: "--" inside a comment is illegal XML, and the resource
+# merger fails on it before a single line of Kotlin compiles. This host has no aapt2, so that
+# gate simply did not exist here — CI failed on its first run for exactly this reason while
+# this script reported PASS. Parsing every XML in the module with a real parser closes it.
+echo "==> checking that every manifest and resource XML parses"
+python3 - "$MODULE" <<'XMLEOF'
+import pathlib
+import sys
+import xml.etree.ElementTree as ET
+
+root = pathlib.Path(sys.argv[1])
+bad = 0
+for path in sorted(root.rglob("*.xml")):
+    if "/build/" in str(path):
+        continue
+    try:
+        ET.parse(path)
+    except Exception as exc:
+        print(f"  {path}: {exc}", file=sys.stderr)
+        bad += 1
+if bad:
+    sys.exit(f"{bad} XML file(s) do not parse; aapt2 would reject them too")
+XMLEOF
+
+# ------------------------------------------------------------------ 5. compile
 echo "==> compiling android/app/src/main/kotlin + src/test + src/androidTest"
 PROJ="$WORK/project"
 rm -rf "$PROJ"
