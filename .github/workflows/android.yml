@@ -92,8 +92,17 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          gradle --no-daemon :app:assembleLocalDebug :app:assembleSyncDebug \
-                          :app:assembleLocalRelease :app:assembleSyncRelease
+          # Same 429-retry as the test jobs: five cold runners hit Maven Central together.
+          for attempt in 1 2 3; do
+            if gradle --no-daemon :app:assembleLocalDebug :app:assembleSyncDebug \
+                            :app:assembleLocalRelease :app:assembleSyncRelease; then
+              exit 0
+            fi
+            echo "::warning::gradle attempt $attempt failed; retrying in 60s"
+            sleep 60
+          done
+          echo "::error::gradle failed three times"
+          exit 1
 
       - name: Prove the local APK cannot reach the network
         run: |
@@ -219,7 +228,18 @@ jobs:
       - name: Run the JVM unit tests
         working-directory: android
         run: |
-          gradle --no-daemon :app:testLocalDebugUnitTest :app:testSyncDebugUnitTest
+          # Maven Central rate-limits cold-runner bursts with HTTP 429, and this workflow starts
+          # five jobs at once — a previous run failed exactly here while its neighbours were
+          # fine. Gradle has no built-in retry for 429, so the step does.
+          for attempt in 1 2 3; do
+            if gradle --no-daemon :app:testLocalDebugUnitTest :app:testSyncDebugUnitTest; then
+              exit 0
+            fi
+            echo "::warning::gradle attempt $attempt failed; retrying in 60s"
+            sleep 60
+          done
+          echo "::error::gradle failed three times"
+          exit 1
 
       - name: Upload unit test reports
         if: always()
@@ -289,24 +309,51 @@ jobs:
         run: |
           set -euo pipefail
           AVDMANAGER="$(ls -d "${ANDROID_SDK_ROOT}"/cmdline-tools/*/bin/avdmanager | sort | tail -1)"
-          echo "no" | "$AVDMANAGER" create avd \
+          echo "no" | timeout 300 "$AVDMANAGER" create avd \
             --name "pulse-api-${{ matrix.api }}" \
             --package "system-images;android-${{ matrix.api }};google_apis;x86_64" \
             --force
           nohup emulator -avd "pulse-api-${{ matrix.api }}" \
             -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
             > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          echo "emulator started"
-          adb wait-for-device
+          EMUPID=$!
+          echo "emulator started (pid $EMUPID)"
+          # No bare `adb wait-for-device`: if the emulator dies at startup, that call blocks for
+          # the rest of the job's life — which is how an earlier run sat in this step for an
+          # hour without printing a single line. Poll the device list and the emulator process
+          # together, and print the emulator's own log the moment it dies.
+          # grep reads all input (no -q) so a full pipe buffer cannot SIGPIPE under pipefail.
+          online() {
+            adb devices 2>/dev/null | grep -E '^emulator-[0-9]+[[:space:]]+device[[:space:]]*$' > /dev/null
+          }
+          dead() {
+            if ! kill -0 "$EMUPID" 2>/dev/null; then
+              echo "::error::emulator process exited during startup"
+              tail -60 "$RUNNER_TEMP/emulator.log"
+              exit 1
+            fi
+          }
+          for _ in $(seq 1 60); do
+            online && break
+            dead
+            sleep 5
+          done
+          if ! online; then
+            echo "::error::no emulator device appeared within 5 minutes"
+            tail -60 "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
+          echo "device online; waiting for boot"
           for _ in $(seq 1 90); do
             boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
             [ "$boot" = "1" ] && break
+            dead
             sleep 5
           done
-          boot="$(adb shell getprop sys.boot_completed | tr -d '\r')"
+          boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
           if [ "$boot" != "1" ]; then
             echo "::error::emulator never finished booting"
-            tail -50 "$RUNNER_TEMP/emulator.log"
+            tail -60 "$RUNNER_TEMP/emulator.log"
             exit 1
           fi
           echo "booted: $(adb shell getprop ro.build.version.sdk | tr -d '\r')"
@@ -314,7 +361,17 @@ jobs:
       - name: Run the instrumented tests
         working-directory: android
         run: |
-          gradle --no-daemon ":app:connected${{ matrix.flavor == 'local' && 'Local' || 'Sync' }}DebugAndroidTest"
+          # Retried like the other Gradle steps for Maven 429s. A genuinely failing test still
+          # fails the step — after three attempts, which costs minutes rather than hiding red.
+          for attempt in 1 2 3; do
+            if gradle --no-daemon ":app:connected${{ matrix.flavor == 'local' && 'Local' || 'Sync' }}DebugAndroidTest"; then
+              exit 0
+            fi
+            echo "::warning::gradle attempt $attempt failed; retrying in 60s"
+            sleep 60
+          done
+          echo "::error::gradle failed three times"
+          exit 1
 
       - name: Report what /proc actually allows without elevation
         # The evidence docs/ANDROID.md quotes. Two vantage points, each labelled: `adb shell`
