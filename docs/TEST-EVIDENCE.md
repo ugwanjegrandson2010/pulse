@@ -293,9 +293,10 @@ extension-less `pulse.db` / `pulse.db.sig` names that pacman requests.
   between reads, so a delta-based CPU percentage cannot be computed. The soak reports this as a
   `note` instead of failing, and the probe reports the metric as unavailable rather than
   inventing a value. On a normal Linux host the metric is produced by `LinuxProbe`.
-* **CI has not run.** The GitHub Actions workflow lives in `ci/build.yml` rather than
-  `.github/workflows/` because the publishing token lacks the `workflow` scope; see
-  `ci/README.md` for the two-command re-enable.
+* **The desktop CI matrix has not run.** That workflow lives in `ci/build.yml` rather than
+  `.github/workflows/` because the publishing token lacked the `workflow` scope; see
+  `ci/README.md` for the two-command re-enable. The Android workflow
+  (`.github/workflows/android.yml`) is enabled and runs on every push.
 
 ## 7. The release pattern, and the v1.0.0 correction
 
@@ -349,30 +350,18 @@ Google's Maven: the `linux`, `osx` and `windows` classifiers return HTTP 200 whi
 returns 404, and Ubuntu's `android-sdk-build-tools` depends on `aapt`, `aidl`, `apksigner` and
 `zipalign` rather than `aapt2`. There is also no device or emulator here.
 
-So the Kotlin is type-checked here and packaged in CI. `packaging/android/typecheck.sh` compiles
-all five files against a real `android.jar` (API 35), the resolved Compose/AndroidX graph and the
-Compose compiler plugin, and reports **`ANDROID TYPECHECK PASS`**. `.github/workflows/android.yml`
-then assembles both flavours on ubuntu-24.04 (which has `aapt2`) and asserts the `local` APK
-declares no `INTERNET`.
+So the Kotlin is type-checked here and packaged in CI. `packaging/android/typecheck.sh` parses
+every manifest and resource XML, then compiles `android/app/src/{main,test,androidTest}` against a
+real `android.jar` (API 36 by default), the resolved Compose/AndroidX graph and the Compose
+compiler plugin, and reports **`ANDROID TYPECHECK PASS`**. `.github/workflows/android.yml` then
+assembles both flavours on ubuntu-24.04 (which has `aapt2`), asserts the `local` APK declares no
+`INTERNET`, runs the JVM tests and boots a KVM emulator for the instrumented suite.
 
 Both APKs are attached to v1.1.0 and were re-checked here, independently of CI: each contains
 `AndroidManifest.xml`, `resources.arsc` and `dev.pulse.android.MainActivity`; the `local` manifest
-contains no `INTERNET` and the `sync` manifest does. What remains untested is everything that
-needs a device — installation, launch and the Compose UI. See [docs/ANDROID.md](ANDROID.md).
-
-What the module does contain: a Compose Overview screen over the shared `MonitorPipeline`, an
-`/proc` + `BatteryManager` probe, and the two flavours the plan promised — `local` with no
-no `INTERNET`, and `sync` with it, declared in a flavour manifest so the merge is genuinely
-additive. `.github/workflows/android.yml` (`actionlint`-clean) built both APKs from the `v1.1.0`
-tag and asserted that the `local` APK declares no `INTERNET`. The merged manifest carries three
-non-network permissions that no source file here declares: `WAKE_LOCK` and `RECEIVE_BOOT_COMPLETED`
-arrive with androidx.work (which `glance-appwidget` pulls in transitively, in both flavours) and
-`${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` is `androidx.core`'s app-private
-signature permission. So "no permissions at all" was never true and is no longer claimed.
-`aapt2 dump badging` prints the full set in every CI run's log; that output is what
-`InstalledPermissionsTest` pins against the installed package on-device. (`profileinstaller`'s
-`DUMP` is *not* among them — it guards a receiver in profileinstaller's own manifest and is never
-requested; an earlier note here misread that string as a declared permission.)
+contains no `INTERNET` and the `sync` manifest does. Those APKs come from the v1.1.0 tree. The app
+on the `android` branch is larger, and its evidence is tracked in [docs/ANDROID.md](ANDROID.md)
+rather than mixed into this 1.1.0 record.
 
 ## 9. Known defects
 

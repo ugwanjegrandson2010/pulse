@@ -1,7 +1,8 @@
 # Android
 
-Status: **the APKs are built; the app has never been run.** Read
-[Verification status](#verification-status) before believing anything in this directory works.
+Status: **builds, JVM tests and real-device tests all pass.** The remaining limits are a physical
+phone, a production keystore and anything that needs Shizuku — see
+[Verification status](#verification-status).
 
 ## Why it is a separate Gradle build
 
@@ -24,44 +25,46 @@ com/android/tools/build/aapt2/8.7.3-12006047/aapt2-8.7.3-12006047-aarch64.jar   
 
 There is no aarch64 Linux `aapt2`. Ubuntu's `android-sdk-build-tools` package depends on
 `aapt (>= 1:10.0.0+r36~)`, `aidl`, `apksigner`, `zipalign` — **not `aapt2`** — so the distro does
-not fill the gap either. On this container's aarch64 host there is nothing to run, and no device
-or emulator to install to either.
-
-Keeping the module out of the root build means `gradle build` at the root keeps working
-everywhere, including here.
+not fill the gap either. Keeping the module out of the root build means `gradle build` at the
+root keeps working everywhere, including on this host.
 
 ## Shape
 
 ```
-android/
-  settings.gradle.kts      standalone; pulls :core from ../core
-  app/                     the Android application
-    src/main/              manifest with NO permissions, Compose UI, probe, theme
-    src/sync/              manifest that adds android.permission.INTERNET
+android/                        standalone Gradle build (AGP 8.9.1, Gradle 8.13, SDK 36, minSdk 26)
+  app/src/main/                 manifest, resources, Kotlin
+  app/src/sync/                 flavour manifest that adds android.permission.INTERNET
+  app/src/test/                 JVM tests (Robolectric where the framework is needed)
+  app/src/androidTest/          tests that need a device
+packaging/android/typecheck.sh   the local gate that does not need aapt2
+.github/workflows/android.yml    build, JVM tests, emulator runs, release attachment
 ```
 
-It reuses `:core` — the same `MonitorPipeline`, `MetricRegistry`, `Format`, alert rules and
-`Store` contract as the desktop app. That is only possible because `:core` was made portable:
-two JVM-only concerns were moved into their own modules.
+It reuses `:core` — the same `MonitorPipeline`, `MetricRegistry`, `AlertEngine`,
+`defaultAlertRules()`, `RollupPipeline`, `Format` and `Store` contract as the desktop app and the
+TUI. That is only possible because `:core` was made portable: `SqliteStore` (JDBC) moved to
+`:store-jdbc`, and the WebDAV/S3 remotes (`java.net.http`) moved to `:remote-http`. What remains
+in `:core` is Android-safe at API 26: `java.nio.file`, `javax.crypto`, `java.util.zip`,
+`java.time`, `java.net.URI`/`URLEncoder`, `java.security`, `java.io`.
 
-| Moved out of `:core` | Why | Now lives in |
+The Android app is Java/Kotlin only — no Room, no Hilt, no Retrofit. Persistence is
+`android.database.sqlite` behind the shared `Store` contract (`AndroidSqliteStore`), the bottom
+navigation is hand-rolled, every icon is a hand-drawn Compose vector, and the glass look is
+translucency plus a gradient and a hairline rather than `RenderEffect` (which is API 31+).
+
+### What is in it
+
+| Area | Where | Notes |
 | --- | --- | --- |
-| `SqliteStore` (JDBC) | `java.sql` and the Xerial driver do not run on Android | `:store-jdbc` |
-| `WebDavRemote`, `S3Remote` (`java.net.http`) | `java.net.http` does not exist on Android | `:remote-http` |
-
-What remains in `:core` is Android-safe at API 26: `java.nio.file`, `javax.crypto`,
-`java.util.zip`, `java.time`, `java.net.URI`/`URLEncoder`, `java.security`, `java.io`. The `Store`
-contract stays in `:core`, with `MemoryStore` as the in-memory implementation the phone build uses.
-
-## Two flavours
-
-| Flavour | Permissions | Intended use |
-| --- | --- | --- |
-| `local` | no network permission | The default. It cannot open a socket. Note that "no permissions at all" is not achievable: `androidx.work` (pulled in transitively by `glance-appwidget`, in both flavours) injects `WAKE_LOCK` and `RECEIVE_BOOT_COMPLETED`, and `androidx.core` injects an app-private, signature-level permission for its dynamic receivers; none of the three reaches the network, and `.github/workflows/android.yml` asserts `INTERNET` is absent. |
-| `sync` | `INTERNET` | The same app plus the user-owned remote backup transport. |
-
-The permission lives in a flavour manifest (`src/sync/AndroidManifest.xml`), not in
-`src/main`, so `local` genuinely cannot use the network rather than merely choosing not to.
+| Seven screens | `ui/` | Overview, Metrics, Apps, Hardware, History, Alerts, Settings; five of them are tabs |
+| Sampling engine | `PulseMonitor.kt` | One process singleton, 2 s interval, refcounted leases |
+| Foreground service | `monitor/MonitorService.kt` | Keeps sampling when the app is not on screen; `specialUse` FGS type on API 34+ |
+| Probe | `AndroidProbe.kt`, `probe/` | `/proc`, `StatFs`, `BatteryManager`; every unavailable source carries a reason |
+| Storage | `store/AndroidSqliteStore.kt` | The same DDL the desktop store uses, ported to `android.database.sqlite` and checked by ported tests |
+| Alerts | `ui/AlertsScreen.kt` | The five desktop rules from `defaultAlertRules()`, same thresholds |
+| Home-screen widget | `widget/` | Pushed by the service while it runs; otherwise stamps an explicit "as of" time |
+| Elevation tier | `shizuku/ShizukuTier.kt` | Optional Shizuku-backed process view; fails closed when Shizuku is absent |
+| Permissions | `AndroidManifest.xml`, `ui/SettingsScreen.kt` | The three §9 explanations are verbatim; no permission is requested silently |
 
 ## What Android can and cannot provide
 
@@ -72,9 +75,38 @@ The permission lives in a flavour manifest (`src/sync/AndroidManifest.xml`), not
 | Network rx / tx rates | `/proc/net/dev` deltas | Loopback excluded |
 | Storage used | `StatFs` on the app's data directory | |
 | Battery level, temperature, charging | `BatteryManager` | Reported, not measured |
+| Battery time remaining | `BATTERY_PROPERTY_CHARGE_COUNTER` ÷ current | `Provenance.ESTIMATED`, and absent when the current is implausible |
 | Uptime | `SystemClock.elapsedRealtime()` | |
-| Process table | **not available** | An unprivileged app cannot see other apps' processes. The UI says so instead of showing a partial list. |
-| Memory modules, GPU, firmware | **not available** | Not exposed to apps. |
+| Own process row | `/proc/self` | The one process an unprivileged app may read |
+| Other apps' processes | **not available** without elevation | The Apps screen says so instead of showing a partial list; Shizuku is the documented way over it |
+| Memory modules, GPU model, firmware | **not available** | Not exposed to apps |
+
+## Two flavours
+
+| Flavour | Permissions | Intended use |
+| --- | --- | --- |
+| `local` | no network permission | The default. It cannot open a socket. |
+| `sync` | `INTERNET` | The same app plus the user-owned remote backup transport. |
+
+The `INTERNET` permission lives in a flavour manifest (`src/sync/AndroidManifest.xml`), not in
+`src/main`, so `local` genuinely cannot use the network rather than merely choosing not to.
+
+Neither flavour is literally permission-free, and the documentation no longer pretends otherwise.
+The exact merged set, read off the built APKs with `aapt2 dump badging` in CI:
+
+| Permission | Where it comes from |
+| --- | --- |
+| `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` | `src/main`, for `MonitorService` |
+| `POST_NOTIFICATIONS` | `src/main`, for the service's notification on API 33+ |
+| `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE` | `src/main`; "normal" permissions with no prompt, used only to read the link's rate and signal |
+| `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK` | `androidx.work`, pulled in transitively by `glance-appwidget` in **both** flavours |
+| `dev.pulse.android.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` | `androidx.core`, app-private and signature-level, for its dynamic receivers |
+| `INTERNET` | `sync` only |
+
+`profileinstaller` never requests `android.permission.DUMP` — it guards a receiver with
+`android:permission=`; a string-pool hit was once misread as a declared permission.
+`InstalledPermissionsTest` pins the whole set against the installed package, so a library that
+starts demanding a new one fails the build instead of widening the promise quietly.
 
 ## Verification status
 
@@ -82,47 +114,98 @@ The permission lives in a flavour manifest (`src/sync/AndroidManifest.xml`), not
 | --- | --- |
 | `:core` is JDBC-free and `Store` is the only storage contract | **verified** — `:core:test` and `:app-desktop:selftest` pass |
 | `:core` uses no `java.net.http` | **verified** — the only occurrence is in `:remote-http` |
-| `:store-jdbc` (desktop SQLite implementation) | **verified** — `:store-jdbc:test` passes |
-| `:remote-http` (WebDAV, S3) | **verified** — `:remote-http:test` passes (compiles; there are no network tests) |
-| `MemoryStore` (in-memory `Store` for Android and tests) | **verified** — `MemoryStoreTest` passes in `:core:test` |
-| `android/` Kotlin (probe, monitor, Compose UI) | **type-checks** — `packaging/android/typecheck.sh` compiles all five files against a real `android.jar` (API 35), the resolved Compose/AndroidX graph and the Compose compiler plugin |
-| `android/` Gradle, manifest, flavours, resources | **built by CI** — `.github/workflows/android.yml` assembles both flavours on the `v1.1.0` tag |
-| An `.apk` | **exists** for v1.1.0: `Pulse-1.1.0-android-local-debug.apk` and `…-sync-debug.apk`, attached to the release. Debug-signed; **never executed** — no device and no emulator. |
+| Android Kotlin type-checks (main, unit-test and instrumented sources) | **verified** — `packaging/android/typecheck.sh` reports `ANDROID TYPECHECK PASS` |
+| JVM tests: manifest merge, probe parsers, Shizuku tier, SQLite store, widget contract | **verified** — `gradle :app:testDebugUnitTest` passes locally and in CI |
+| AGP assembles both flavours, `aapt2` and all | **verified** — CI `build` job |
+| `local` APK declares no `INTERNET`, `sync` does | **verified** — asserted on the built APKs in CI, and in the installed package on-device |
+| Instrumented suite on a real Android (API 26 and API 36, both flavours) | **verified** — four emulator jobs green on commit `8803fef`; the Activity launched, all four test classes ran, and the package identity, permission set, §9 copy and probe consistency were checked on-device |
+| An `.apk` | **exists** for v1.1.0: `Pulse-1.1.0-android-local-debug.apk` and `…-sync-debug.apk` (the v1.1.0 tree, not this one) |
 
-The Kotlin has been through a compiler, and the whole app has been through AGP. `aapt2` has no
-aarch64 Linux build, so the two halves are verified in different places: this host type-checks the
-Kotlin, and CI packages it.
+### The local gate: `packaging/android/typecheck.sh`
 
-`packaging/android/typecheck.sh` sidesteps `aapt2` by downloading the platform `android.jar`
-(arch-independent bytecode), walking the Compose/AndroidX POM graph to pull `classes.jar` out of
-each AAR — what AGP does internally — and compiling `android/app/src/main/kotlin` with the Kotlin
-compiler and the Compose plugin. It reports `ANDROID TYPECHECK PASS`.
+It sidesteps `aapt2` by downloading the platform `android.jar` (arch-independent bytecode),
+walking the Compose/AndroidX POM graph to pull `classes.jar` out of each AAR — what AGP does
+internally — and compiling `android/app/src/{main,test,androidTest}` with the Kotlin compiler and
+the Compose plugin. It also parses every manifest and resource XML with `xml.etree` before that,
+because XML forbids `--` inside comments and no local `aapt2` would catch the mistake. The `R`
+class the sources compile against is not hand-written: `r-stub.py` derives it from the real `res/`
+tree.
 
-CI then builds `localDebug` and `syncDebug` on ubuntu-24.04, asserts the `local` APK declares no
-`INTERNET` (and `sync` does), and uploads both. What is still untested is everything that needs a
-device: installation, launch, the Compose UI rendering, and the probe's readings on real hardware.
+### The device gate: CI
 
-## Building it
+`.github/workflows/android.yml` runs three jobs on ubuntu-24.04:
 
-CI does this on every push to `main` and on every `v*` tag; the APKs land in the run's artifacts.
+* **build** — assembles `local` and `sync`, debug and release, and asserts the permission split.
+  Release APKs are signed only when the `ANDROID_KEYSTORE_*` secrets are present, and the job
+  says which of the two it produced.
+* **unit tests** — the Robolectric suite on the JVM.
+* **instrumented** — a KVM-accelerated emulator for API 26 (the `minSdk` floor) and API 36 (the
+  target), once per flavour: `InstalledPermissionsTest`, `MainActivitySmokeTest`,
+  `PermissionCopyTest`, `ProbeHonestyTest`, then a `/proc` readability report taken from two
+  labelled vantage points (`adb shell`, which sees more than an app, and `run-as` under the app's
+  own uid) and a screenshot.
 
-To reproduce locally on an x86_64 Linux host with JDK 17 and the Android SDK:
+The emulator job creates its AVD with `ANDROID_AVD_HOME` pinned to `$HOME/.android/avd`, because
+`avdmanager` resolves its AVD folder through `$XDG_CONFIG_HOME` (which GitHub's runner sets) while
+the emulator binary only searches `$ANDROID_AVD_HOME`, `$ANDROID_SDK_HOME/avd` and
+`$HOME/.android/avd`. Without the pin, `create avd` succeeds and the emulator dies with
+"Unknown AVD name". The AVD uses the `pixel_2` profile (1080 × 1920, 420 dpi) so the Compose
+tests run against a phone shape rather than the emulator's default skin.
+
+### What the device actually showed
+
+Recorded in the CI log of the API 26 run (`booted: 26`, 1080 × 1920, 420 dpi, "Starting 12 tests
+… Finished 13 tests" with no failures; the extra count is the flavour-specific skip):
+
+| Checked as | `/proc/stat`, `meminfo`, `loadavg`, `uptime`, `version` | Another process's `/proc/1/{stat,status,cmdline}` |
+| --- | --- | --- |
+| `adb shell` (shell uid) | readable | readable |
+| `run-as dev.pulse.android` (the app's uid) | **denied** | **denied** |
+
+That is the kernel's hidepid wall, not a Pulse bug: an unprivileged app cannot see the system's
+processes. `ProbeHonestyTest` passes on that same device precisely because the probe reports the
+gap with a reason instead of printing a zero. `/proc/self` remains readable, which is the one row
+the Apps screen is allowed to show. No Shizuku package is installed on the image, so the elevated
+tier failed closed as designed — it has never been exercised with real Shizuku. A screenshot of
+each flavour/API combination is uploaded as a CI artifact (`pulse-android-emulator-api*-*`), so the
+UI claim is backed by an image, not only by a green test.
+
+The local `typecheck.sh` gate 5 exists because DEX below version 040 (which `minSdk 26` produces)
+rejects spaces in a SimpleName: a backticked test name with spaces is fine on the JVM and fails at
+`dexBuilder` on an emulator run that has already booted. Instrumented test names are camelCase.
+
+## Building and testing it
+
+CI does this on every push to `main`/`android` and on every `v*` tag; the APKs land in the run's
+artifacts and, for a tag, on the release.
+
+Locally, on an x86_64 Linux host with JDK 17 and the Android SDK:
 
 ```bash
 export ANDROID_HOME=/path/to/android-sdk
 cd android
-gradle :app:assembleLocalDebug     # no INTERNET
-gradle :app:assembleSyncDebug      # INTERNET
-# APKs land in app/build/outputs/apk/<flavour>/debug/
+gradle :app:assembleLocalDebug            # no INTERNET
+gradle :app:assembleSyncDebug             # INTERNET
+gradle :app:testDebugUnitTest             # JVM tests
+gradle :app:connectedLocalDebugAndroidTest  # needs a running emulator or device
 ```
 
-`.github/workflows/android.yml` is the enabled workflow (it was parked in `ci/` until the token
-gained `workflow` scope). `ci/build.yml` is still parked — see `ci/README.md`.
+On any host with JDK 17 the type-check runs without the SDK:
+
+```bash
+PULSE_GRADLE_BIN=gradle bash packaging/android/typecheck.sh
+```
 
 ## Not done yet
 
-* A **persistent** `Store` for Android (SQLite via `android.database.sqlite` or Room). History is
-  session-only today.
-* The remaining desktop screens (Metrics, Hardware, History, Processes) — only Overview exists.
-* **Running it.** No device and no emulator, so the APKs have never been installed or launched and
-  the Compose UI has never been drawn. Everything above the build is unverified.
+* **Nothing here has been installed or launched by hand.** CI did it: a KVM emulator at API 26
+  and API 36 installed both flavours, launched the Activity and ran the tests. No human has tapped
+  through the app on a physical phone, and no release-signed APK has been installed.
+* **System-wide `/proc` is denied to the app on the emulator.** The app reports that honestly;
+  the numbers the desktop shows for CPU/memory/network are not available at this elevation tier.
+* **Shizuku is untested against a real Shizuku install.** The tier is written to fail closed and
+  its decision logic is unit-tested, but no device in CI has Shizuku, so the elevated process list
+  has never been produced. The Apps screen says so when the tier is unavailable.
+* **Battery and OEM behaviour are unmeasured.** Time-remaining is derived, not sampled; doze,
+  OEM task killers and thermal throttling are not characterised.
+* **Sideload only.** There is no Play submission, no AAB, and no iOS app.
