@@ -1,4 +1,26 @@
 <resources>
     <string name="app_name">Pulse</string>
     <string name="app_tagline">Hardware and real-time system monitor</string>
+
+    <!-- ------------------------------------------------------------------ notification -->
+    <string name="notification_channel_monitor">Monitoring</string>
+    <string name="notification_channel_monitor_desc">Live CPU, memory and battery while Pulse samples</string>
+    <string name="notification_channel_alerts">Alerts</string>
+    <string name="notification_channel_alerts_desc">Threshold alerts from the shared rule set</string>
+    <string name="notification_title">Monitoring</string>
+    <string name="notification_text">Sampling this device</string>
+    <string name="notification_paused">Paused</string>
+    <string name="notification_action_pause">Pause</string>
+    <string name="notification_action_resume">Resume</string>
+    <string name="notification_action_open">Open</string>
+
+    <!-- pulse-10 §9: these strings are quoted verbatim from the spec and must not be reworded. -->
+    <string name="permission_notifications">Pulse needs a notification to keep sampling while you\'re in another app. You can turn it off later, but monitoring will stop.</string>
+    <string name="permission_usage_access">Optional. Lets Pulse show which apps used the network. Android requires a separate settings screen for this.</string>
+    <string name="permission_shizuku">Optional. Android hides other apps\' processes from normal apps. Shizuku grants Pulse the same view ADB has — no root, revocable at any time.</string>
+
+    <!-- ------------------------------------------------------------------ widget -->
+    <string name="widget_description">Live CPU, memory and battery for this device</string>
+    <string name="widget_live">Live</string>
+    <string name="widget_stale">As of %1$s</string>
 </resources>

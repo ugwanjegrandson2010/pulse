@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Adaptive icon foreground: the Pulse waveform. Drawn in a 64-unit viewport with the stroke kept
+  inside the centre band so launcher mask shapes (circle, squircle, teardrop) never clip it.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+
+    <path
+        android:pathData="M6,34 L17,34 L22,20 L27,46 L33,14 L38,44 L43,34 L58,34"
+        android:strokeColor="#FF56C8FC"
+        android:strokeWidth="4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M6,34 L58,34"
+        android:strokeColor="#3356C8FC"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round" />
+</vector>

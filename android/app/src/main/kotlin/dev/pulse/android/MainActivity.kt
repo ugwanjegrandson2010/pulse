@@ -3,50 +3,45 @@ package dev.pulse.android
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import dev.pulse.android.ui.Overview
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.pulse.android.ui.PulseApp
 import dev.pulse.android.ui.PulseTheme
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 
 /**
- * The whole Android app: one screen over the shared `MonitorPipeline`.
+ * The whole Android app: one Activity over the shared monitoring engine.
  *
- * Sampling follows the Activity's visibility, so nothing runs in the background and the app
- * cannot quietly drain the battery while it is off screen.
+ * The Activity deliberately owns almost nothing. Sampling lives in [PulseMonitor] (a process
+ * singleton) and is leased by [MonitorViewModel] for the screen and by the foreground service for
+ * background operation, so rotating the phone, backgrounding it, or returning from another app
+ * changes nothing about what is measured. The Activity's only jobs are to build the window and to
+ * opt into edge-to-edge, which at target SDK 36 the platform does anyway — doing it explicitly
+ * here means an API 26 device lays out the same way, and `Scaffold`'s content window insets are
+ * what keep content out from under the status and gesture bars.
+ *
+ * There is no `configChanges` in the manifest on purpose: recreation is the platform's own
+ * lifecycle path, and the ViewModel is what keeps the state across it.
  */
 class MainActivity : ComponentActivity() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private lateinit var monitor: PulseMonitor
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        monitor = PulseMonitor(applicationContext, scope)
+        enableEdgeToEdge()
         setContent {
+            // `viewModel()` resolves an AndroidViewModel through this Activity's default factory.
+            val viewModel: MonitorViewModel = viewModel()
             PulseTheme {
-                Surface(color = MaterialTheme.colorScheme.background) {
-                    Overview(monitor)
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    PulseApp(viewModel)
                 }
             }
         }
-    }
-
-    override fun onStart() {
-        super.onStart()
-        monitor.start()
-    }
-
-    override fun onStop() {
-        monitor.stop()
-        super.onStop()
-    }
-
-    override fun onDestroy() {
-        scope.cancel()
-        super.onDestroy()
     }
 }

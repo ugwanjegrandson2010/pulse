@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Widget metadata.
+
+  `updatePeriodMillis` is a floor, not a rate: Android enforces a 30-minute minimum and ignores
+  anything shorter, so it can never make a widget real-time. Pulse therefore pushes updates
+  itself from the monitoring service while it runs (see monitor/WidgetUpdater.kt), and this
+  30-minute period only refreshes the widget from the *persisted* last values — rendered with an
+  explicit "as of" timestamp — so a widget whose app has been killed never shows stale numbers
+  as if they were live.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:minWidth="180dp"
+    android:minHeight="110dp"
+    android:targetCellWidth="3"
+    android:targetCellHeight="2"
+    android:resizeMode="horizontal|vertical"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:description="@string/widget_description" />

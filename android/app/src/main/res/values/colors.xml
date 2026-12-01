@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Obsidian Glass, the same palette as the desktop app's theme (pulse-09 §2). -->
+    <color name="pulse_background">#FF07080C</color>
+    <color name="pulse_surface">#FF10131B</color>
+    <color name="pulse_primary">#FF56C8FC</color>
+    <color name="pulse_tint">#FF151A26</color>
+    <color name="ic_launcher_background">#FF07080C</color>
+    <color name="widget_background">#E6FF0A14</color>
+</resources>

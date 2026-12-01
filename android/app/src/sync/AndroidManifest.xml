@@ -2,7 +2,10 @@
 <!--
   The `sync` flavour adds exactly one thing over `local`: the INTERNET permission, for the
   user-owned remote backup transport. Nothing else differs, and the merge is additive, so
-  `local` still ships with no permissions at all.
+  `local` still ships without network access.
+
+  The backup worker itself is registered by this flavour's own manifest as well, so the
+  scheduling library is not even present in the network-free build.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 

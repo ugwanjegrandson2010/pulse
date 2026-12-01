@@ -1,25 +1,77 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The `local` flavour's manifest. It declares no permissions at all: this build cannot reach the
-  network, because the INTERNET permission is only added by the `sync` flavour manifest.
+  Pulse's manifest.
+
+  Permissions are declared here, once, for both flavours:
+    * FOREGROUND_SERVICE + FOREGROUND_SERVICE_SPECIAL_USE — the monitoring service (pulse-10 §4).
+    * POST_NOTIFICATIONS — the permission that service's notification needs on API 33+.
+  None of them reaches the network. The INTERNET permission lives ONLY in the `sync` flavour
+  manifest, so a merged `local` manifest still cannot make a socket — which is the promise CI
+  asserts on every build.
+
+  `enableOnBackInvokedCallback` opts into predictive back (API 33+; older devices keep the
+  platform default). `configChanges` is deliberately absent: rotation recreates the Activity and
+  the ViewModel keeps the state, which is the architecture the platform asks for.
 -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Both are "normal" permissions: no prompt, no dialog, no network capability on their own —
+         they only let the probe read the link speed and signal of the interface it is on. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
     <application
         android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
         android:supportsRtl="true"
+        android:enableOnBackInvokedCallback="true"
         android:theme="@style/Theme.Pulse">
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          The sampling service. `specialUse` is the only foreground type that fits "the user asked
+          me to measure this device continuously"; the subtype string below is the documented
+          declaration Google asks for when Play review happens, and is visible in the manifest.
+        -->
+        <service
+            android:name=".monitor.MonitorService"
+            android:exported="false"
+            android:stopWithTask="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Continuous on-device hardware monitoring: Pulse samples the device's own CPU, memory, battery, thermal and network state at the user's request and records the history locally." />
+        </service>
+
+        <!--
+          Home-screen widget. Exported because the system's AppWidgetManager broadcasts
+          APPWIDGET_UPDATE to it; it accepts no other action and does no IPC on request.
+        -->
+        <receiver
+            android:name=".widget.PulseWidgetReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/pulse_widget_info" />
+        </receiver>
     </application>
 
 </manifest>
