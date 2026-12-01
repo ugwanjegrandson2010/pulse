@@ -188,17 +188,29 @@ jobs:
           # local/debug/*.apk etc. — two levels, not one. `find` rather than a glob so a
           # change to AGP's output layout cannot silently match nothing.
           mapfile -t apks < <(find . -name '*.apk' -type f | sort)
-          test "${#apks[@]}" -gt 0 || { echo "::error::no APKs to attach" in; exit 1; }
-          printf '%s\n' "${apks[@]}"
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
-            gh release upload "$TAG" "${apks[@]}" --repo "$GITHUB_REPOSITORY" --clobber
-            echo "attached ${#apks[@]} APK(s) to $TAG"
-          else
-            # The release is cut after CI is green, so on a first run it does not exist yet.
-            # The APKs stay in the pulse-android-apk artifact and are attached then; saying so
-            # is what keeps "every publishable thing published" from silently dropping them.
-            echo "::notice::release $TAG does not exist yet; the APKs are in the pulse-android-apk artifact for later attachment"
+          if [ "${#apks[@]}" -eq 0 ]; then
+            echo "::error::no APKs to attach"
+            exit 1
           fi
+          printf '%s\n' "${apks[@]}"
+          # The release is normally cut by hand a few minutes *after* the tag push, while this
+          # job only starts once the APKs are built. Giving up at the first look would leave the
+          # APKs stranded in the run artifact, so wait for the release to appear.
+          for attempt in $(seq 1 16); do
+            if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+              gh release upload "$TAG" "${apks[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+              echo "attached ${#apks[@]} APK(s) to $TAG"
+              exit 0
+            fi
+            echo "release $TAG does not exist yet (attempt $attempt/16); waiting 30 s"
+            sleep 30
+          done
+          # Eight minutes and still no release: the tag would otherwise publish nothing, so
+          # create one from the generated notes and attach the APKs. The notes can be edited
+          # afterwards; a tag with no public artifact cannot.
+          gh release create "$TAG" "${apks[@]}" --repo "$GITHUB_REPOSITORY" \
+            --title "Pulse ${TAG#v}" --generate-notes
+          echo "::notice::release $TAG did not exist; created it with generated notes plus the APKs"
 
   unit-tests:
     name: unit tests (Robolectric)
