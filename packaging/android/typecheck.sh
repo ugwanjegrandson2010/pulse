@@ -24,6 +24,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WORK="${PULSE_ANDROID_TYPECHECK_DIR:-$ROOT/build/android-typecheck}"
+# The local gate compiles the shared :core jar, so take the version from the one place that owns
+# it (the root build) instead of repeating a literal that silently goes stale at release time.
+PULSE_VERSION="${PULSE_VERSION:-$(sed -n 's/^[[:space:]]*version = "\([^"]*\)".*/\1/p' "$ROOT/build.gradle.kts" | head -1)}"
+test -n "$PULSE_VERSION" || { echo "could not read the project version from build.gradle.kts" >&2; exit 1; }
 ANDROID_API="${PULSE_ANDROID_API:-36}"
 PLATFORM_REV="${PULSE_ANDROID_PLATFORM_REV:-r02}"
 KOTLIN_VERSION="${PULSE_KOTLIN_VERSION:-2.1.21}"
@@ -177,7 +181,7 @@ repositories { google(); mavenCentral() }
 dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.2")
     implementation(files("$JAR"))
-    implementation(files("$ROOT/core/build/libs/core-1.1.0.jar"))
+    implementation(files("$ROOT/core/build/libs/core-$PULSE_VERSION.jar"))
     // JAR-packaged test libraries come from Maven so their own dependencies (hamcrest for JUnit,
     // robolectric's sandbox) resolve too — the extracted-AAR file tree only has the top jars.
     // AAR-packaged androidx.test libraries stay on the file tree; a JVM project cannot consume
@@ -219,7 +223,7 @@ DSEOF
 } >> "$PROJ/build.gradle.kts"
 
 # The core jar is a build output, not a source of truth: build it if it is missing.
-if [ ! -f "$ROOT/core/build/libs/core-1.1.0.jar" ]; then
+if [ ! -f "$ROOT/core/build/libs/core-$PULSE_VERSION.jar" ]; then
   echo "==> building :core first"
   ( cd "$ROOT" && "$GRADLE_BIN" --no-daemon --console=plain :core:jar )
 fi

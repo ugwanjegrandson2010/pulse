@@ -911,7 +911,7 @@ internal fun Screens.diagnostics(g: Graphics2D, p: Palette, box: Box, s0: Float,
             if (i < artLines.size - 1) Draw.line(g, p.alpha(p.glassBorder, 0.5), art.x, top + rh - 2f * s, art.right, top + rh - 2f * s)
         }
         Draw.text(g, Fonts.derive(Fonts.mono, Font.PLAIN, 8.5f * s), p.textTertiary,
-            "Pulse 1.1.0 · dev.pulse.monitor", art.x, art.bottom - 12f * s)
+            "Pulse 1.2.0 · dev.pulse.monitor", art.x, art.bottom - 12f * s)
     }
 }
 

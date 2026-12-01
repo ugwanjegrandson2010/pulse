@@ -60,7 +60,7 @@
     <h1>Pulse</h1>
     <p>Hardware inspector and real-time system monitor. Signed package repositories for Debian, Ubuntu and Arch Linux.</p>
     <div class="row">
-      <span class="pill"><b>v1.1.0</b></span>
+      <span class="pill"><b>v1.2.0</b></span>
       <span class="pill">MIT</span>
       <span class="pill">no telemetry</span>
       <span class="pill">JRE 17+</span>
@@ -100,21 +100,21 @@ sudo pacman -Sy pulse-monitor-bin</pre>
     <h2>3 · Or install by hand</h2>
     <p class="sub">The same release, without a repository.</p>
     <pre><span class="c"># Fedora / RHEL (no repository yet — install the .rpm directly)</span>
-sudo rpm -i pulse-1.1.0-1.noarch.rpm
+sudo rpm -i pulse-1.2.0-1.noarch.rpm
 
 <span class="c"># Arch, from the PKGBUILD in the repository (AUR submission pending)</span>
 git clone https://github.com/ugwanjegrandson2010/pulse &amp;&amp; cd pulse/packaging/aur/pulse-monitor-bin
 makepkg -si
 
 <span class="c"># Any desktop JRE 17+ — the platform-independent jar</span>
-java -jar pulse-1.1.0.jar</pre>
+java -jar pulse-1.2.0.jar</pre>
     <p class="note">The Windows <code class="inline">.exe</code> and portable <code class="inline">.zip</code> are not code-signed
     yet: verify them against <code class="inline">SHA256SUMS</code> from the release page.</p>
   </div>
 
   <footer>
     <a href="https://github.com/ugwanjegrandson2010/pulse">Source on GitHub</a> ·
-    <a href="https://github.com/ugwanjegrandson2010/pulse/releases/tag/v1.1.0">Release v1.1.0</a> ·
+    <a href="https://github.com/ugwanjegrandson2010/pulse/releases/tag/v1.2.0">Release v1.2.0</a> ·
     <a href="https://github.com/ugwanjegrandson2010/pulse/blob/main/LICENSE">MIT License</a><br>
     Every package here is built from a tagged release and verified against its published checksums.
   </footer>

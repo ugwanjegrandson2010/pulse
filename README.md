@@ -5,10 +5,12 @@ machine is made of, what it is doing right now, and what it did over the last th
 single desktop application written in Kotlin, with a deliberately small dependency surface and no
 telemetry of its own.
 
-> **Release status — v1.1.0.** Adds the headless terminal interface (`pulse --tui`) and makes
-> `:core` portable, so the Android build shares the same pipeline. The Linux, Windows and macOS
-> builds share one jar. The Android app ships as two debug APKs built by CI from this tag — see
-> [docs/ANDROID.md](docs/ANDROID.md) for what is and is not verified. See
+> **Release status — v1.2.0.** The desktop and TUI share one jar; the Linux, Windows and macOS
+> builds package it. This release adds the finished Android app: seven Compose screens, a
+> foreground sampling service, a live home-screen widget, a persistent SQLite store and an
+> optional Shizuku tier. Two **release-signed** APKs (`local` without `INTERNET`, `sync` with it)
+> are built by CI and attached here; the instrumented suite passes at API 26 and 36 on both
+> flavours. What that does and does not prove is in [docs/ANDROID.md](docs/ANDROID.md); see
 > [Known limitations](#known-limitations),
 > [docs/IMPLEMENTATION-NOTES.md](docs/IMPLEMENTATION-NOTES.md) and the gate results in
 > [docs/TEST-EVIDENCE.md](docs/TEST-EVIDENCE.md).
@@ -98,20 +100,20 @@ gradle :app-desktop:run
 
 # self-contained jar (also produced by `gradle build`)
 gradle :app-desktop:fatJar
-java -jar app-desktop/build/libs/pulse-1.1.0.jar
+java -jar app-desktop/build/libs/pulse-1.2.0.jar
 
 # deterministic demo machine, useful without real hardware
-java -jar app-desktop/build/libs/pulse-1.1.0.jar --demo gaming
+java -jar app-desktop/build/libs/pulse-1.2.0.jar --demo gaming
 
 # headless acceptance harness: paints every screen at 1440x900 and 390x844, dark and light
-java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.1.0.jar \
+java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.2.0.jar \
      --headless-preview build/preview
 
 # store/crypto/sampler/UI acceptance checks
-java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.1.0.jar --selftest
+java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.2.0.jar --selftest
 
 # release gate: sample the real machine at 1 Hz, report tick drift, cost, history and heap
-java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.1.0.jar --soak 120
+java -Djava.awt.headless=true -jar app-desktop/build/libs/pulse-1.2.0.jar --soak 120
 ```
 
 CLI flags: `--demo [id]`, `--theme dark|light`, `--data <dir>`, `--selftest`, `--soak [seconds]`,
@@ -154,7 +156,7 @@ sudo pacman -Sy pulse-monitor-bin
 An Arch User Repository package (`pulse-monitor-bin`) is prepared in `packaging/aur/`; its AUR
 submission is pending a maintainer account. Fedora/RHEL (`.rpm`), the portable jar and the
 Windows `.exe`/`.zip` are on the
-[release page](https://github.com/ugwanjegrandson2010/pulse/releases/tag/v1.1.0). How the
+[release page](https://github.com/ugwanjegrandson2010/pulse/releases/tag/v1.2.0). How the
 repositories are built, signed and verified is in [docs/PACKAGING.md](docs/PACKAGING.md).
 
 ---
@@ -163,14 +165,14 @@ repositories are built, signed and verified is in [docs/PACKAGING.md](docs/PACKA
 
 | Artifact | How it is produced | Where it is built |
 | --- | --- | --- |
-| `pulse-1.1.0.jar` | `gradle :app-desktop:fatJar` | Any OS with JDK 17 |
-| `pulse-1.1.0-linux-<arch>.tar.gz` | `packaging/linux/build-tarball.sh` | Linux (`x64` or `arm64`) |
-| `pulse_1.1.0_<arch>.deb` | `packaging/linux/build-deb.sh` | Debian/Ubuntu (`amd64` or `arm64`) |
-| `pulse-1.1.0-1.noarch.rpm` | `packaging/linux/build-rpm.sh` + `rpmbuild` | Any host with `rpmbuild`; Fedora/RHEL in CI |
-| `Pulse-1.1.0-windows-x64.exe` + `pulse-1.1.0-windows-x64.zip` | `packaging/windows/build-exe.sh` + NSIS | Any host with `makensis` and `7z`; bundles Temurin 17 x64 |
-| `Pulse-1.1.0-macos-arm64.dmg`, `Pulse-1.1.0-macos-x64.dmg` | `packaging/macos/build-dmg.sh` | macOS only, on Apple Silicon and Intel respectively |
+| `pulse-1.2.0.jar` | `gradle :app-desktop:fatJar` | Any OS with JDK 17 |
+| `pulse-1.2.0-linux-<arch>.tar.gz` | `packaging/linux/build-tarball.sh` | Linux (`x64` or `arm64`) |
+| `pulse_1.2.0_<arch>.deb` | `packaging/linux/build-deb.sh` | Debian/Ubuntu (`amd64` or `arm64`) |
+| `pulse-1.2.0-1.noarch.rpm` | `packaging/linux/build-rpm.sh` + `rpmbuild` | Any host with `rpmbuild`; Fedora/RHEL in CI |
+| `Pulse-1.2.0-windows-x64.exe` + `pulse-1.2.0-windows-x64.zip` | `packaging/windows/build-exe.sh` + NSIS | Any host with `makensis` and `7z`; bundles Temurin 17 x64 |
+| `Pulse-1.2.0-macos-arm64.dmg`, `Pulse-1.2.0-macos-x64.dmg` | `packaging/macos/build-dmg.sh` | macOS only, on Apple Silicon and Intel respectively |
 | Windows `.msi` | `packaging/windows/build-msi.ps1` + WiX | Windows (optional; not a release asset) |
-| Android `.apk` | `android/` (standalone Gradle build), built by `.github/workflows/android.yml` | Two debug APKs — `local` with no `INTERNET`, `sync` with it — are attached to v1.1.0 (the older app). The app on this branch type-checks on any host via `packaging/android/typecheck.sh` and its instrumented suite passes on emulators at API 26 and 36. See `docs/ANDROID.md`. |
+| Android `.apk` | `android/` (standalone Gradle build), built and signed by `.github/workflows/android.yml` | Two release-signed APKs — `local` with no `INTERNET`, `sync` with it — attached to v1.2.0; debug APKs and screenshots are in the run artifacts. The Kotlin type-checks on any host via `packaging/android/typecheck.sh`, and the on-device suite passes at API 26 and 36. Sideload only. See `docs/ANDROID.md`. |
 | `SHA256SUMS` | `packaging/checksums.sh` | Any OS |
 | apt repository | `packaging/repo/build-apt-repo.sh` (`apt-ftparchive` + `gpg`) | Any host with `apt-utils` |
 | pacman repository | `packaging/repo/build-arch-repo.sh` (`repo-add --sign`) | Any host with `pacman-package-manager` |
@@ -178,10 +180,10 @@ repositories are built, signed and verified is in [docs/PACKAGING.md](docs/PACKA
 | Android Kotlin type-check | `packaging/android/typecheck.sh` | Any host with JDK 17 and network access |
 | repository verification | `packaging/repo/verify-repos.sh` | Any host with both clients |
 
-Desktop v1.1.0 binaries are **not code-signed** — there are no signing certificates yet. Integrity
+Desktop v1.2.0 binaries are **not code-signed** — there are no signing certificates yet. Integrity
 comes from the `SHA256SUMS` manifest, and for the `.deb` and Arch packages from the signed
-repositories above. Code signing and notarisation are deliberately deferred. Android, when it
-ships, will be sideload-only with a project-owned keystore and two flavours: `local` without
+repositories above. Code signing and notarisation are deliberately deferred for the desktop.
+Android is sideload-only with a project-owned release keystore and two flavours: `local` without
 `INTERNET`, `sync` with it.
 
 ---
@@ -234,12 +236,12 @@ Application code: MIT (see `LICENSE`). Bundled fonts: SIL Open Font License 1.1 
 - The RPM ran its packaged selftest on a Linux ARM64 container. The Windows EXE and ZIP are
   cross-built and checked on Linux; Windows install, launch, and uninstall still need native
   verification. Native macOS DMGs must pass a mount and bundled-launcher selftest before release.
-- The Android APKs attached to v1.1.0 were never run. The app on this branch *was* installed and
-  exercised by CI on KVM emulators at API 26 and 36 (both flavours, screenshots and a `/proc`
-  report included), but not on a physical phone, not with a release-signed APK, and not with
-  Shizuku installed. System-wide `/proc` is denied to the app; it reports that honestly instead
-  of inventing numbers. The host here cannot build an APK at all (`aapt2` has no aarch64 Linux
-  build), which is why CI does it. See [docs/ANDROID.md](docs/ANDROID.md).
+- The Android APKs attached to v1.2.0 are release-signed and were installed and exercised by CI on
+  KVM emulators at API 26 and 36 (both flavours, screenshots and a `/proc` report included), but
+  not on a physical phone and not with Shizuku installed. System-wide `/proc` is denied to the
+  app; it reports that honestly instead of inventing numbers. The host here cannot build an APK at
+  all (`aapt2` has no aarch64 Linux build), which is why CI does it. See
+  [docs/ANDROID.md](docs/ANDROID.md).
 - Tray integration requires a desktop session with a system tray. In headless sessions Pulse
   deliberately paints PNGs instead of creating a window, and S17 documents that.
 - Privileged sensors (some temperatures, per-process GPU memory on Windows) require the signed

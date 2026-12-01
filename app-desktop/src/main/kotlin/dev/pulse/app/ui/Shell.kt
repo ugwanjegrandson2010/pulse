@@ -90,7 +90,7 @@ class Shell(val app: AppState) {
 
         logo(g, p, Box(20f, 18f, 22f, 22f))
         Draw.text(g, Fonts.derive(Fonts.display, Font.BOLD, 15f), p.textPrimary, "Pulse", 50f, 34f)
-        Draw.text(g, Fonts.derive(Fonts.mono, Font.PLAIN, 8.5f), p.textTertiary, "1.1.0", railW - 42f, 33f)
+        Draw.text(g, Fonts.derive(Fonts.mono, Font.PLAIN, 8.5f), p.textTertiary, "1.2.0", railW - 42f, 33f)
 
         // The rail must not collide with the footer on 680-760 px windows. Tighten the rhythm
         // instead of clipping items or adding a scrollbar to primary navigation.
@@ -196,7 +196,7 @@ class Shell(val app: AppState) {
         g.fillRect(box.x.toInt(), box.y.toInt(), ceil(box.w).toInt(), ceil(box.h).toInt())
         Draw.line(g, p.glassBorder, box.x, box.y + 0.5f, box.right, box.y + 0.5f)
         val font = Fonts.derive(Fonts.mono, Font.PLAIN, 8.5f)
-        Draw.text(g, font, p.textTertiary, "PULSE 1.1.0", box.x + 14f, box.cy + 3f)
+        Draw.text(g, font, p.textTertiary, "PULSE 1.2.0", box.x + 14f, box.cy + 3f)
         Draw.line(g, p.glassBorder, box.x + 92f, box.cy - 5f, box.x + 92f, box.cy + 5f)
         val noteW = min(230f, box.w * 0.24f)
         Draw.text(g, font, p.textTertiary, Draw.truncate(g, font, app.probeNote, noteW), box.x + 104f, box.cy + 3f)

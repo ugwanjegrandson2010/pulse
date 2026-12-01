@@ -1,6 +1,6 @@
 # Run on a clean Windows x64 runner with the installer and ZIP in build/dist.
 $ErrorActionPreference = 'Stop'
-$version = if ($env:PULSE_VERSION) { $env:PULSE_VERSION } else { '1.1.0' }
+$version = if ($env:PULSE_VERSION) { $env:PULSE_VERSION } else { '1.2.0' }
 $dist = Join-Path $PSScriptRoot '../../build/dist'
 $installer = (Resolve-Path (Join-Path $dist "Pulse-$version-windows-x64.exe")).Path
 $archive = (Resolve-Path (Join-Path $dist "pulse-$version-windows-x64.zip")).Path

@@ -32,8 +32,8 @@ android {
         // pulse-10 §1 mandates targetSdk 36. At 35+ edge-to-edge is enforced by the platform, so
         // the window insets handling in MainActivity is not decoration, it is load-bearing.
         targetSdk = 36
-        versionCode = 2
-        versionName = "1.1.0"
+        versionCode = 3
+        versionName = "1.2.0"
         resourceConfigurations += listOf("en")
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

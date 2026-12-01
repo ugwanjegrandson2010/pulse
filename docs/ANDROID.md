@@ -119,7 +119,7 @@ starts demanding a new one fails the build instead of widening the promise quiet
 | AGP assembles both flavours, `aapt2` and all | **verified** — CI `build` job |
 | `local` APK declares no `INTERNET`, `sync` does | **verified** — asserted on the built APKs in CI, and in the installed package on-device |
 | Instrumented suite on a real Android (API 26 and API 36, both flavours) | **verified** — four emulator jobs green on commit `8803fef`; the Activity launched, all four test classes ran, and the package identity, permission set, §9 copy and probe consistency were checked on-device |
-| An `.apk` | **exists** for v1.1.0: `Pulse-1.1.0-android-local-debug.apk` and `…-sync-debug.apk` (the v1.1.0 tree, not this one) |
+| An `.apk` | **built and signed in CI** for v1.2.0: `Pulse-1.2.0-android-local.apk` and `…-sync.apk` (release-signed with the project keystore), plus debug APKs in the run artifacts |
 
 ### The local gate: `packaging/android/typecheck.sh`
 

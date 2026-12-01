@@ -1,5 +1,5 @@
 Name:           pulse
-Version:        1.1.0
+Version:        1.2.0
 Release:        1%{?dist}
 Summary:        Hardware inspector and real-time system monitor
 License:        MIT
@@ -53,6 +53,12 @@ install -m 0644 %{SOURCE2} %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/d
 %{_datadir}/icons/hicolor/scalable/apps/dev.pulse.monitor.svg
 
 %changelog
+* Tue Dec 1 2026 Pulse maintainers <maintainers@pulse.invalid> - 1.2.0-1
+- Android app: seven Compose screens, refcounted 2 s sampling, a foreground
+  service, a real-time home-screen widget, a persistent SQLite store, the
+  shared alert rules and an optional Shizuku process tier. Release APKs are
+  signed; instrumented tests pass at API 26 and 36 in CI.
+- Instrumented test names are camelCase (DEX below 040 rejects spaces).
 * Sat Nov 28 2026 Pulse maintainers <maintainers@pulse.invalid> - 1.1.0-1
 - Headless terminal interface (`pulse --tui`): six screens over the same pipeline,
   auto-selected when there is no display; 14-check selftest.

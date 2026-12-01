@@ -135,8 +135,9 @@ working in this release.
 - Android is a standalone build in `android/` (not part of the root Gradle build). It declares two
   flavours — `local` with no `INTERNET` permission and `sync` with it — and reuses `:core` through
   the `Store` contract. Its Kotlin type-checks on any host (`packaging/android/typecheck.sh`),
-  and CI builds both APKs — this host has no `aapt2` for aarch64. The APKs are attached to
-  v1.1.0 but have never been run: no device and no emulator. See `docs/ANDROID.md`.
+  and CI builds and signs both APKs — this host has no `aapt2` for aarch64. The v1.2.0 APKs were
+  installed and tested on emulators at API 26 and 36; see `docs/ANDROID.md` for exactly what was
+  and was not proven.
 - The HTTP remote store implementation is defined by the interface but not wired into the UI.
 - Some Linux sensors need root or a helper; they render as unavailable.
 - Motion is frame-synchronous rather than spring-based; beauty is carried by layout, colour and
