@@ -261,9 +261,12 @@ jobs:
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           # The ubuntu-24.04 image puts $SDK/emulator on PATH but not $SDK/platform-tools, so
           # `emulator` starts while `adb` is "command not found" — which is how the first run
-          # failed at the first adb call rather than at anything about the app.
+          # failed at the first adb call rather than at anything about the app. $GITHUB_PATH only
+          # reaches *later* steps, so the current step exports PATH too — otherwise the
+          # `command -v` assertions below fail on the very fix they are checking.
           echo "$SDK/platform-tools" >> "$GITHUB_PATH"
           echo "$SDK/emulator" >> "$GITHUB_PATH"
+          export PATH="$SDK/platform-tools:$SDK/emulator:$PATH"
           SDKMANAGER="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort | tail -1)"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
           "$SDKMANAGER" --install \
@@ -314,27 +317,46 @@ jobs:
           gradle --no-daemon ":app:connected${{ matrix.flavor == 'local' && 'Local' || 'Sync' }}DebugAndroidTest"
 
       - name: Report what /proc actually allows without elevation
-        # The evidence docs/ANDROID.md quotes: which of the fields the process screen reads are
-        # readable to an ordinary app, and where the Shizuku tier is the only way to get the rest.
+        # The evidence docs/ANDROID.md quotes. Two vantage points, each labelled: `adb shell`
+        # runs as the `shell` user, which sees more than an app does; `run-as` executes inside
+        # the installed app's own uid, which is the vantage point the process screen really
+        # has. Reporting shell's view as the app's would overstate it. No pidof: the app may
+        # have been cached out by the time this runs, and /proc/self under run-as answers the
+        # "own process" question without needing one.
         run: |
           set -euo pipefail
-          echo "=== who am I ==="
+          echo "=== vantage points ==="
           adb shell id
-          echo "=== own process (our pid's /proc) ==="
-          MY_PID="$(adb shell pidof dev.pulse.android | tr -d '\r' | awk '{print $1}')"
-          echo "pid=$MY_PID"
-          adb shell "cat /proc/$MY_PID/status | head -6" || echo "(own status unreadable)"
-          echo "=== system-wide /proc entries an app can read ==="
+          echo "--- run-as (the app's own uid) ---"
+          adb shell "run-as dev.pulse.android sh -c 'id'" || echo "(run-as unavailable on this image)"
+          echo "=== own process, as the app ==="
+          adb shell "run-as dev.pulse.android sh -c 'head -6 /proc/self/status'" || echo "(own status unreadable)"
+          echo "=== system-wide /proc, as shell ==="
           for f in stat meminfo loadavg uptime version; do
             if adb shell "cat /proc/$f > /dev/null 2>&1"; then echo "readable: /proc/$f"; else echo "denied:   /proc/$f"; fi
           done
-          echo "=== another process's /proc (the field the process list needs) ==="
-          OTHER="$(adb shell 'ls -d /proc/[0-9]* 2>/dev/null | grep -v /proc/self | head -3' | tr -d '\r' | head -1)"
+          echo "=== system-wide /proc, as the app (run-as) ==="
+          for f in stat meminfo loadavg uptime version; do
+            if adb shell "run-as dev.pulse.android sh -c 'cat /proc/$f > /dev/null 2>&1'"; then echo "readable: /proc/$f"; else echo "denied:   /proc/$f"; fi
+          done
+          echo "=== another process's /proc, as shell ==="
+          OTHER="$(adb shell 'ls -d /proc/[0-9]* 2>/dev/null | head -3' | tr -d '\r' | head -1 || true)"
           if [ -n "$OTHER" ]; then
             pid="$(basename "$OTHER")"
+            echo "comparing against pid $pid"
             for f in stat status cmdline; do
-              if adb shell "cat /proc/$pid/$f > /dev/null 2>&1"; then echo "readable: /proc/$pid/$f"; else echo "denied:   /proc/$pid/$f (needs Shizuku or root)"; fi
+              if adb shell "cat /proc/$pid/$f > /dev/null 2>&1"; then echo "readable: /proc/$pid/$f"; else echo "denied:   /proc/$pid/$f"; fi
             done
+            echo "=== another process's /proc, as the app (run-as) ==="
+            for f in stat status cmdline; do
+              if adb shell "run-as dev.pulse.android sh -c 'cat /proc/$pid/$f > /dev/null 2>&1'"; then
+                echo "readable: /proc/$pid/$f"
+              else
+                echo "denied:   /proc/$pid/$f (this is the hidepid wall; the Shizuku tier is the way over it)"
+              fi
+            done
+          else
+            echo "(no visible /proc entries to compare)"
           fi
           echo "=== shizuku present on a stock emulator? ==="
           adb shell pm list packages | grep -i shizuku || echo "no shizuku package (expected: the tier must fail closed)"
