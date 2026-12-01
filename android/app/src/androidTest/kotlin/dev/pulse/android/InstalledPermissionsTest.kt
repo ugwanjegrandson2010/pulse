@@ -1,0 +1,77 @@
+package dev.pulse.android
+
+import android.content.Context
+import android.content.pm.PackageManager
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeFalse
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * The permission promise, checked against the *installed* package rather than the source files.
+ *
+ * This is the same claim as the JVM test in `src/test`, from the other side: that one reads the
+ * manifests this build would merge, this one asks the platform what the APK on the device
+ * actually requested. Between them, "the `local` build cannot reach the network" is a statement
+ * about the artifact, not about the repository.
+ *
+ * CI runs the instrumented task once per flavour, so `BuildConfig.FLAVOR` is the authority on
+ * which half of the claim is under test.
+ */
+@RunWith(AndroidJUnit4::class)
+class InstalledPermissionsTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    private fun requestedPermissions(): Set<String> {
+        val info = context.packageManager.getPackageInfo(
+            context.packageName,
+            PackageManager.GET_PERMISSIONS
+        )
+        return info.requestedPermissions?.toSet() ?: emptySet()
+    }
+
+    private val monitoringPermissions = setOf(
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.ACCESS_NETWORK_STATE",
+        "android.permission.ACCESS_WIFI_STATE"
+    )
+
+    @Test
+    fun `the requested set is exactly what this flavour is allowed to have`() {
+        val expected = if (BuildConfig.FLAVOR == "sync") {
+            monitoringPermissions + "android.permission.INTERNET"
+        } else {
+            monitoringPermissions
+        }
+        assertEquals(
+            "flavour ${BuildConfig.FLAVOR} requested a different permission set than its manifest " +
+                "declares — a stray permission here is a claim the build can no longer back",
+            expected,
+            requestedPermissions()
+        )
+    }
+
+    @Test
+    fun `the local build requests no internet permission at all`() {
+        // On the sync flavour this assertion is about the other build; the exact-set test above
+        // already pins sync to "INTERNET and nothing more".
+        assumeFalse(BuildConfig.FLAVOR == "sync")
+        val requested = requestedPermissions()
+        assertTrue(
+            "the local flavour must not even *declare* INTERNET — no denial dialog, no code " +
+                "path, the platform refuses the socket outright",
+            !requested.contains("android.permission.INTERNET")
+        )
+        assertFalse(
+            "no other network-adjacent permission may hide in the local build",
+            requested.any { it.contains("RECORD_AUDIO") || it.contains("READ_PHONE_STATE") }
+        )
+    }
+}
