@@ -308,12 +308,42 @@ jobs:
       - name: Boot the emulator
         run: |
           set -euo pipefail
+          AVD="pulse-api-${{ matrix.api }}"
+          # avdmanager and the emulator disagree about where an AVD lives. avdmanager resolves
+          # $ANDROID_AVD_HOME, else $ANDROID_USER_HOME -> $ANDROID_PREFS_ROOT -> $ANDROID_SDK_HOME,
+          # else $TEST_TMPDIR -> $XDG_CONFIG_HOME -> JVM user.home -> $HOME, and appends
+          # ".android". The emulator binary only ever searches $ANDROID_AVD_HOME,
+          # $ANDROID_SDK_HOME/avd and $HOME/.android/avd — it knows nothing about
+          # XDG_CONFIG_HOME or the JVM's user.home. On a runner where those two differ, `create
+          # avd` exits 0 having written the .ini somewhere the emulator will never look, and the
+          # emulator dies 0.8 s later with "Unknown AVD name". Pin both tools to one directory
+          # rather than trusting the default resolution, then prove the file is really there.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          export ANDROID_USER_HOME="$HOME/.android"
+          mkdir -p "$ANDROID_AVD_HOME"
           AVDMANAGER="$(ls -d "${ANDROID_SDK_ROOT}"/cmdline-tools/*/bin/avdmanager | sort | tail -1)"
-          echo "no" | timeout 300 "$AVDMANAGER" create avd \
-            --name "pulse-api-${{ matrix.api }}" \
-            --package "system-images;android-${{ matrix.api }};google_apis;x86_64" \
-            --force
-          nohup emulator -avd "pulse-api-${{ matrix.api }}" \
+          # Answer the hardware-profile prompt without closing stdin early: `echo no` would hand
+          # EOF to a second read, and an unbounded `yes no` would be SIGPIPE-killed (141 under
+          # pipefail, failing the step) the instant avdmanager exits.
+          create_status=0
+          printf 'no\nno\nno\n' | "$AVDMANAGER" create avd \
+            -n "$AVD" \
+            -k "system-images;android-${{ matrix.api }};google_apis;x86_64" \
+            -f || create_status=$?
+          if [ "$create_status" -ne 0 ] || ! test -f "$ANDROID_AVD_HOME/$AVD.ini"; then
+            echo "::error::avdmanager did not create $ANDROID_AVD_HOME/$AVD.ini (exit $create_status)"
+            echo "HOME=$HOME"
+            echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
+            echo "ANDROID_USER_HOME=$ANDROID_USER_HOME"
+            echo "ANDROID_SDK_HOME=${ANDROID_SDK_HOME:-<unset>} ANDROID_PREFS_ROOT=${ANDROID_PREFS_ROOT:-<unset>}"
+            echo "XDG_CONFIG_HOME=${XDG_CONFIG_HOME:-<unset>} TEST_TMPDIR=${TEST_TMPDIR:-<unset>}"
+            echo "java user.home=$(java -XshowSettings:properties -version 2>&1 | sed -n 's/^ *user.home = //p')"
+            find "$HOME/.android" -maxdepth 3 2>/dev/null || echo "(no $HOME/.android)"
+            "$AVDMANAGER" list avd || true
+            exit 1
+          fi
+          echo "created $ANDROID_AVD_HOME/$AVD.ini"
+          nohup emulator -avd "$AVD" \
             -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
             > "$RUNNER_TEMP/emulator.log" 2>&1 &
           EMUPID=$!
