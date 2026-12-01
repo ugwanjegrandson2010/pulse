@@ -97,7 +97,32 @@ if bad:
     sys.exit(f"{bad} XML file(s) do not parse; aapt2 would reject them too")
 XMLEOF
 
-# ------------------------------------------------------------------ 5. compile
+# ------------------------------------------------------------------ 5. test names must dex
+# DEX versions below 040 (everything a minSdk-26 app produces) forbid space characters in a
+# SimpleName. A backticked Kotlin test name reads well and works on the JVM, so the local suite
+# is happy — but `dexBuilder<Flavour>DebugAndroidTest` fails later, in CI, naming a .class file
+# and nothing about the cause. Only the instrumented source set is dexed.
+echo "==> checking that instrumented test names contain no spaces (DEX < 040)"
+python3 - "$MODULE" <<'DEXEOF'
+import pathlib
+import re
+import sys
+
+root = pathlib.Path(sys.argv[1]) / "app" / "src" / "androidTest"
+bad = []
+for path in sorted(root.rglob("*.kt")):
+    for match in re.finditer(r"fun `([^`]*)`", path.read_text()):
+        if " " in match.group(1):
+            bad.append(f"{path}: fun `{match.group(1)}`")
+if bad:
+    print("\n".join("  " + b for b in bad), file=sys.stderr)
+    sys.exit(
+        "spaces are not allowed in DEX SimpleNames below DEX 040; rename these to camelCase "
+        "or the instrumented build fails at dexBuilder"
+    )
+DEXEOF
+
+# ------------------------------------------------------------------ 6. compile
 echo "==> compiling android/app/src/main/kotlin + src/test + src/androidTest"
 PROJ="$WORK/project"
 rm -rf "$PROJ"

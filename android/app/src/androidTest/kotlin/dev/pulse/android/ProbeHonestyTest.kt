@@ -20,6 +20,10 @@ import java.io.File
  * must produce an explanation, and a source it will read must produce a real value. The failure
  * this test exists to catch is the silent one — a number that is present but invented, or a
  * "denied" label sitting next to data that was actually collected.
+ *
+ * Method names are camelCase on purpose: DEX below version 040 — which `minSdk 26` compiles
+ * to — rejects space characters in a SimpleName, so a backticked name with spaces fails at
+ * `dexBuilder`, not at test time. `packaging/android/typecheck.sh` gate 5 enforces this.
  */
 @RunWith(AndroidJUnit4::class)
 class ProbeHonestyTest {
@@ -27,7 +31,7 @@ class ProbeHonestyTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `every emitted series is a registered series`() {
+    fun everyEmittedSeriesIsRegistered() {
         val probe = AndroidProbe(context)
         val now = System.currentTimeMillis()
         val readings = probe.collect(now).readings + probe.collect(now + 2_000).readings
@@ -40,7 +44,7 @@ class ProbeHonestyTest {
     }
 
     @Test
-    fun `a source the platform refuses is labelled, never filled in with a guess`() {
+    fun refusedSourceIsLabelledNeverGuessed() {
         val probe = AndroidProbe(context)
         probe.collect(System.currentTimeMillis())
         val second = probe.collect(System.currentTimeMillis() + 2_000)
@@ -80,7 +84,7 @@ class ProbeHonestyTest {
     }
 
     @Test
-    fun `a sample is well formed and includes this process`() {
+    fun sampleIsWellFormedAndIncludesThisProcess() {
         val probe = AndroidProbe(context)
         val now = System.currentTimeMillis()
         probe.collect(now)

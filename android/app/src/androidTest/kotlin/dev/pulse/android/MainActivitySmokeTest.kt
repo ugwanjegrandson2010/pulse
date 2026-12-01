@@ -19,6 +19,10 @@ import org.junit.runner.RunWith
  * This is deliberately a *smoke* test. It proves the Activity starts, the navigation shell is
  * there, and the permission copy a user reads survives a real resource lookup — the things that
  * fail on the first frame and that no amount of Kotlin type-checking can see.
+ *
+ * Method names are camelCase on purpose: DEX below version 040 — which `minSdk 26` compiles
+ * to — rejects space characters in a SimpleName, so a backticked name with spaces fails at
+ * `dexBuilder`, not at test time. `packaging/android/typecheck.sh` gate 5 enforces this.
  */
 @RunWith(AndroidJUnit4::class)
 class MainActivitySmokeTest {
@@ -27,7 +31,7 @@ class MainActivitySmokeTest {
     val compose = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun `the shell renders its five tabs`() {
+    fun shellRendersItsFiveTabs() {
         compose.onNodeWithText("Overview").assertIsDisplayed()
         compose.onNodeWithText("Metrics").assertIsDisplayed()
         compose.onNodeWithText("Apps").assertIsDisplayed()
@@ -36,7 +40,7 @@ class MainActivitySmokeTest {
     }
 
     @Test
-    fun `settings shows the verbatim permission copy`() {
+    fun settingsShowsTheVerbatimPermissionCopy() {
         compose.onNodeWithText("Settings").performClick()
         val context: Context = ApplicationProvider.getApplicationContext()
         compose.onNodeWithText(context.getString(R.string.permission_shizuku), substring = true)
@@ -44,7 +48,7 @@ class MainActivitySmokeTest {
     }
 
     @Test
-    fun `the package identity the permission test asserts against is the installed one`() {
+    fun packageIdentityIsTheInstalledOne() {
         val context: Context = ApplicationProvider.getApplicationContext()
         assertEquals("dev.pulse.android", context.packageName)
     }

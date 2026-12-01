@@ -17,6 +17,10 @@ import org.junit.runner.RunWith
  *
  * (The instrumented run also proves the strings resolve on a real device — no missing-resource
  * crash on a locale we ship.)
+ *
+ * Method names are camelCase on purpose: DEX below version 040 — which `minSdk 26` compiles
+ * to — rejects space characters in a SimpleName, so a backticked name with spaces fails at
+ * `dexBuilder`, not at test time. `packaging/android/typecheck.sh` gate 5 enforces this.
  */
 @RunWith(AndroidJUnit4::class)
 class PermissionCopyTest {
@@ -24,7 +28,7 @@ class PermissionCopyTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun `notification permission copy is verbatim`() {
+    fun notificationPermissionCopyIsVerbatim() {
         assertEquals(
             "Pulse needs a notification to keep sampling while you're in another app. " +
                 "You can turn it off later, but monitoring will stop.",
@@ -33,7 +37,7 @@ class PermissionCopyTest {
     }
 
     @Test
-    fun `usage access permission copy is verbatim`() {
+    fun usageAccessPermissionCopyIsVerbatim() {
         assertEquals(
             "Optional. Lets Pulse show which apps used the network. " +
                 "Android requires a separate settings screen for this.",
@@ -42,7 +46,7 @@ class PermissionCopyTest {
     }
 
     @Test
-    fun `shizuku permission copy is verbatim`() {
+    fun shizukuPermissionCopyIsVerbatim() {
         assertEquals(
             "Optional. Android hides other apps' processes from normal apps. " +
                 "Shizuku grants Pulse the same view ADB has — no root, revocable at any time.",
@@ -51,7 +55,7 @@ class PermissionCopyTest {
     }
 
     @Test
-    fun `the widget labels distinguish live from stale`() {
+    fun widgetLabelsDistinguishLiveFromStale() {
         assertEquals("Live", context.getString(R.string.widget_live))
         // The stale label must carry its timestamp: an unlabelled old number reads as live.
         assertEquals("As of 12:30", context.getString(R.string.widget_stale, "12:30"))

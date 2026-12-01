@@ -21,6 +21,10 @@ import org.junit.runner.RunWith
  *
  * CI runs the instrumented task once per flavour, so `BuildConfig.FLAVOR` is the authority on
  * which half of the claim is under test.
+ *
+ * Method names are camelCase on purpose: DEX below version 040 — which `minSdk 26` compiles
+ * to — rejects space characters in a SimpleName, so a backticked name with spaces fails at
+ * `dexBuilder`, not at test time. `packaging/android/typecheck.sh` gate 5 enforces this.
  */
 @RunWith(AndroidJUnit4::class)
 class InstalledPermissionsTest {
@@ -59,7 +63,7 @@ class InstalledPermissionsTest {
     )
 
     @Test
-    fun `the requested set is exactly what this flavour is allowed to have`() {
+    fun requestedSetIsExactlyWhatTheFlavourAllows() {
         val expected = monitoringPermissions + libraryInjectedPermissions +
             if (BuildConfig.FLAVOR == "sync") setOf("android.permission.INTERNET") else emptySet()
         assertEquals(
@@ -71,7 +75,7 @@ class InstalledPermissionsTest {
     }
 
     @Test
-    fun `the local build requests no internet permission at all`() {
+    fun localBuildRequestsNoInternetPermission() {
         // On the sync flavour this assertion is about the other build; the exact-set test above
         // already pins sync to "INTERNET and nothing more".
         assumeFalse(BuildConfig.FLAVOR == "sync")
