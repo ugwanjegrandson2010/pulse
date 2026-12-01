@@ -151,8 +151,12 @@ dependencies {
     // calls that the whitelist in shizuku/Whitelist.kt has already authorised.
     implementation("dev.rikka.shizuku:api:13.1.5")
 
-    // `sync`-flavour only: deferred, guaranteed backup work. Keeping it out of `local` means the
-    // network-free build carries no scheduling library either.
+    // `sync`-flavour only: deferred, guaranteed backup work.
+    //
+    // Note this does NOT remove WorkManager from `local`: glance-appwidget pulls in
+    // work-runtime 2.7.1 transitively, so the scheduler is in both flavours (it brings
+    // RECEIVE_BOOT_COMPLETED and WAKE_LOCK with it — see InstalledPermissionsTest). What stays
+    // sync-only is the *backup* worker and the newer 2.10.5 runtime the sync flavour declares.
     "syncImplementation"("androidx.work:work-runtime-ktx:2.10.5")
 
     debugImplementation("androidx.compose.ui:ui-tooling")

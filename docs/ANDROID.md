@@ -57,7 +57,7 @@ contract stays in `:core`, with `MemoryStore` as the in-memory implementation th
 
 | Flavour | Permissions | Intended use |
 | --- | --- | --- |
-| `local` | no network permission | The default. It cannot open a socket. Note that "no permissions at all" is not achievable while the app links `androidx.core` (which injects an app-private, signature-level permission for its dynamic receivers) and `profileinstaller` (which injects `android.permission.DUMP`); neither reaches the network, and `.github/workflows/android.yml` asserts `INTERNET` is absent. |
+| `local` | no network permission | The default. It cannot open a socket. Note that "no permissions at all" is not achievable: `androidx.work` (pulled in transitively by `glance-appwidget`, in both flavours) injects `WAKE_LOCK` and `RECEIVE_BOOT_COMPLETED`, and `androidx.core` injects an app-private, signature-level permission for its dynamic receivers; none of the three reaches the network, and `.github/workflows/android.yml` asserts `INTERNET` is absent. |
 | `sync` | `INTERNET` | The same app plus the user-owned remote backup transport. |
 
 The permission lives in a flavour manifest (`src/sync/AndroidManifest.xml`), not in

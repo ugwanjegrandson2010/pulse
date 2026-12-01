@@ -43,16 +43,28 @@ class InstalledPermissionsTest {
         "android.permission.ACCESS_WIFI_STATE"
     )
 
+    // Three permissions no source file in this repository declares, read off the *built* APKs
+    // with `aapt2 dump badging` in CI before this set was written here:
+    //   - RECEIVE_BOOT_COMPLETED and WAKE_LOCK arrive with androidx.work, which glance-appwidget
+    //     pulls in transitively (work-runtime 2.7.1, in both flavours — the `sync` flavour only
+    //     adds the newer work-runtime-ktx for the backup worker). Neither reaches the network.
+    //   - ${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION is androidx.core's
+    //     app-private, signature-level permission for its dynamic receivers.
+    // A library upgrading and injecting a fourth one fails this test loudly, which is the point:
+    // the exact set is the claim, so a drift in it must be re-decided by a human.
+    private val libraryInjectedPermissions = setOf(
+        "android.permission.RECEIVE_BOOT_COMPLETED",
+        "android.permission.WAKE_LOCK",
+        "${context.packageName}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    )
+
     @Test
     fun `the requested set is exactly what this flavour is allowed to have`() {
-        val expected = if (BuildConfig.FLAVOR == "sync") {
-            monitoringPermissions + "android.permission.INTERNET"
-        } else {
-            monitoringPermissions
-        }
+        val expected = monitoringPermissions + libraryInjectedPermissions +
+            if (BuildConfig.FLAVOR == "sync") setOf("android.permission.INTERNET") else emptySet()
         assertEquals(
-            "flavour ${BuildConfig.FLAVOR} requested a different permission set than its manifest " +
-                "declares — a stray permission here is a claim the build can no longer back",
+            "flavour ${BuildConfig.FLAVOR} requested a different permission set than the built " +
+                "APK declares — a stray permission here is a claim the build can no longer back",
             expected,
             requestedPermissions()
         )

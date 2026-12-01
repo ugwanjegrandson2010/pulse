@@ -357,18 +357,22 @@ declares no `INTERNET`.
 
 Both APKs are attached to v1.1.0 and were re-checked here, independently of CI: each contains
 `AndroidManifest.xml`, `resources.arsc` and `dev.pulse.android.MainActivity`; the `local` manifest
-contains no `INTERNET` and the `sync` manifest does; the only other permissions are the two the
-libraries inject (`androidx.core`'s app-private signature permission and `profileinstaller`'s
-`DUMP`). What remains untested is everything that needs a device — installation, launch and the
-Compose UI. See [docs/ANDROID.md](ANDROID.md).
+contains no `INTERNET` and the `sync` manifest does. What remains untested is everything that
+needs a device — installation, launch and the Compose UI. See [docs/ANDROID.md](ANDROID.md).
 
 What the module does contain: a Compose Overview screen over the shared `MonitorPipeline`, an
 `/proc` + `BatteryManager` probe, and the two flavours the plan promised — `local` with no
 no `INTERNET`, and `sync` with it, declared in a flavour manifest so the merge is genuinely
 additive. `.github/workflows/android.yml` (`actionlint`-clean) built both APKs from the `v1.1.0`
-tag and asserted that the `local` APK declares no `INTERNET` (the merged manifest still carries
-two non-network permissions injected by its libraries, so "no permissions at all" was never true
-and is no longer claimed).
+tag and asserted that the `local` APK declares no `INTERNET`. The merged manifest carries three
+non-network permissions that no source file here declares: `WAKE_LOCK` and `RECEIVE_BOOT_COMPLETED`
+arrive with androidx.work (which `glance-appwidget` pulls in transitively, in both flavours) and
+`${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION` is `androidx.core`'s app-private
+signature permission. So "no permissions at all" was never true and is no longer claimed.
+`aapt2 dump badging` prints the full set in every CI run's log; that output is what
+`InstalledPermissionsTest` pins against the installed package on-device. (`profileinstaller`'s
+`DUMP` is *not* among them — it guards a receiver in profileinstaller's own manifest and is never
+requested; an earlier note here misread that string as a declared permission.)
 
 ## 9. Known defects
 
