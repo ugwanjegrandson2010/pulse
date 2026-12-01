@@ -3,19 +3,32 @@ name: android
 # Builds the Android app on a runner that has the Android SDK and an x86_64 aapt2 — neither of
 # which exists in this repository's own aarch64 container (see docs/ANDROID.md).
 #
+# Three jobs, each one an honest claim about the artifact it produces:
+#   build         assembles both flavours, debug and release; release APKs are signed only when
+#                 the keystore secrets are present, and the job says which of the two it made
+#   unit-tests    Robolectric on the JVM — the store, parsers, manifests and widget contract
+#   instrumented  the tests that need a real Android: API 26 (the minSdk floor) and API 36 (the
+#                 target), each flavour, plus a /proc readability report and screenshots that
+#                 docs/ANDROID.md quotes rather than paraphrases
+#
 # No `paths` filter: a release tag must always build the APKs, so the artifacts attached to a
 # release always come from that tag's tree.
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, android]
     tags: ['v*']
 
+# Build jobs only read. The tag job that attaches APKs to a GitHub release needs write, and gets
+# it there rather than at the workflow level so an ordinary push cannot publish anything.
 permissions:
   contents: read
 
+env:
+  GRADLE_VERSION: "8.13"
+
 jobs:
-  android:
+  build:
     name: build both flavours
     runs-on: ubuntu-24.04
     steps:
@@ -27,16 +40,18 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      # Pin Gradle: AGP 8.7.3 requires 8.9+, and the runner's default moves over time.
+      # Pin Gradle: AGP 8.9.1 requires 8.11.1+, and the runner's default moves over time.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.13"
+          gradle-version: ${{ env.GRADLE_VERSION }}
 
       # Deliberately not android-actions/setup-android: it runs `sdkmanager tools`, and the
       # `tools` package was removed from Google's SDK repository, so it fails with
       # "Failed to find package 'tools'". The ubuntu-24.04 image already ships the SDK, so we
-      # just add the platform and build-tools we need.
+      # just add the platform and build-tools we need. compileSdk/targetSdk is 36, so that is
+      # what is installed — AGP refuses to build against a platform that is not present and
+      # would otherwise reach for an auto-download that a rate-limited runner does not get.
       - name: Install the platform and build-tools
         run: |
           set -euo pipefail
@@ -48,19 +63,44 @@ jobs:
           test -n "$SDKMANAGER" || { echo "::error::no sdkmanager under $SDK"; exit 1; }
           echo "using $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
-          "$SDKMANAGER" --list_installed | sed -n '1,20p'
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
+          "$SDKMANAGER" --list_installed | sed -n '1,30p'
 
-      - name: Build local (no network) and sync (INTERNET) debug APKs
+      # The keystore arrives base64-encoded and is written outside the workspace's tracked tree.
+      # With no secret (a fork, or a re-run with secrets disabled) this step is a no-op and the
+      # release build comes out unsigned — which the verification step below then reports
+      # instead of quietly calling "release".
+      - name: Decode the release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "::notice::no ANDROID_KEYSTORE_BASE64 secret; release APKs will be unsigned"
+            exit 0
+          fi
+          KEYSTORE="$RUNNER_TEMP/pulse-release.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE"
+          chmod 600 "$KEYSTORE"
+          echo "ANDROID_KEYSTORE_FILE=$KEYSTORE" >> "$GITHUB_ENV"
+          echo "release keystore decoded to $KEYSTORE"
+
+      - name: Build debug and release APKs
         working-directory: android
-        run: gradle --no-daemon :app:assembleLocalDebug :app:assembleSyncDebug
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          gradle --no-daemon :app:assembleLocalDebug :app:assembleSyncDebug \
+                          :app:assembleLocalRelease :app:assembleSyncRelease
 
       - name: Prove the local APK cannot reach the network
         run: |
           set -euo pipefail
           AAPT2="$(find "$ANDROID_SDK_ROOT/build-tools" -name aapt2 | sort | tail -1)"
-          LOCAL="$(find android/app/build/outputs/apk/local -name '*.apk' | head -1)"
-          SYNC="$(find android/app/build/outputs/apk/sync -name '*.apk' | head -1)"
+          LOCAL="$(find android/app/build/outputs/apk/local -name '*.apk' ! -name '*release*' | head -1)"
+          SYNC="$(find android/app/build/outputs/apk/sync -name '*.apk' ! -name '*release*' | head -1)"
           echo "local: $LOCAL"
           echo "sync:  $SYNC"
           local_badging="$("$AAPT2" dump badging "$LOCAL")"
@@ -84,10 +124,228 @@ jobs:
           fi
           echo "local declares no INTERNET; sync declares INTERNET"
 
+      # Same claim as the build file's comment, checked against the artifact: a release APK is
+      # either signed by the key in the keystore secret or it is not a release APK at all.
+      - name: Verify release signatures
+        run: |
+          set -euo pipefail
+          APKSIGNER="$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort | tail -1)"
+          shopt -s nullglob
+          for apk in android/app/build/outputs/apk/*/release/*.apk; do
+            echo "==> $apk"
+            if [ -n "${ANDROID_KEYSTORE_FILE:-}" ]; then
+              case "$apk" in
+                *unsigned*) echo "::error::keystore present but $apk is unsigned"; exit 1 ;;
+              esac
+              "$APKSIGNER" verify --print-certs "$apk" | sed -n '1,6p'
+            else
+              case "$apk" in
+                *unsigned*) echo "no keystore in this run: $apk is unsigned, and will not be published as a release" ;;
+                *) echo "::error::signed APK without ANDROID_KEYSTORE_FILE — where did the key come from?"; exit 1 ;;
+              esac
+            fi
+          done
+
       - name: Upload APKs
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: pulse-android-apk
           path: android/app/build/outputs/apk/*/*/*.apk
+          if-no-files-found: warn
+
+  # Runs only for a release tag, and only here does anything have write access to the repo —
+  # an ordinary push publishes nothing.
+  release-apks:
+    name: attach APKs to the release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download the APKs
+        uses: actions/download-artifact@v4
+        with:
+          name: pulse-android-apk
+
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          shopt -s nullglob
+          apks=(*/*.apk)
+          test "${#apks[@]}" -gt 0 || { echo "::error::no APKs to attach"; exit 1; }
+          printf '%s\n' "${apks[@]}"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${apks[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            echo "attached ${#apks[@]} APK(s) to $TAG"
+          else
+            # The release is cut after CI is green, so on a first run it does not exist yet.
+            # The APKs stay in the pulse-android-apk artifact and are attached then; saying so
+            # is what keeps "every publishable thing published" from silently dropping them.
+            echo "::notice::release $TAG does not exist yet; the APKs are in the pulse-android-apk artifact for later attachment"
+          fi
+
+  unit-tests:
+    name: unit tests (Robolectric)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Install the platform and build-tools
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          SDKMANAGER="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort | tail -1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Run the JVM unit tests
+        working-directory: android
+        run: |
+          gradle --no-daemon :app:testLocalDebugUnitTest :app:testSyncDebugUnitTest
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-android-unit-tests
+          path: android/app/build/reports/tests/*DebugUnitTest
+          if-no-files-found: warn
+
+  instrumented:
+    name: instrumented API ${{ matrix.api }} ${{ matrix.flavor }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      # minSdk (26) and targetSdk (36), each flavour: the permission claim is per flavour and
+      # the lifecycle/insets behaviour is per platform, so neither axis may be sampled once.
+      matrix:
+        api: [26, 36]
+        flavor: [local, sync]
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Install the platform, build-tools and emulator image
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          SDKMANAGER="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort | tail -1)"
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" --install \
+            "platforms;android-36" "build-tools;36.0.0" "emulator" \
+            "system-images;android-${{ matrix.api }};google_apis;x86_64"
+          "$SDKMANAGER" --list_installed | sed -n '1,40p'
+
+      - name: Enable KVM
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+            | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Boot the emulator
+        run: |
+          set -euo pipefail
+          AVDMANAGER="$(ls -d "${ANDROID_SDK_ROOT}"/cmdline-tools/*/bin/avdmanager | sort | tail -1)"
+          echo "no" | "$AVDMANAGER" create avd \
+            --name "pulse-api-${{ matrix.api }}" \
+            --package "system-images;android-${{ matrix.api }};google_apis;x86_64" \
+            --force
+          nohup emulator -avd "pulse-api-${{ matrix.api }}" \
+            -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+            > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          echo "emulator started"
+          adb wait-for-device
+          for _ in $(seq 1 90); do
+            boot="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            [ "$boot" = "1" ] && break
+            sleep 5
+          done
+          boot="$(adb shell getprop sys.boot_completed | tr -d '\r')"
+          if [ "$boot" != "1" ]; then
+            echo "::error::emulator never finished booting"
+            tail -50 "$RUNNER_TEMP/emulator.log"
+            exit 1
+          fi
+          echo "booted: $(adb shell getprop ro.build.version.sdk | tr -d '\r')"
+
+      - name: Run the instrumented tests
+        working-directory: android
+        run: |
+          gradle --no-daemon ":app:connected${{ matrix.flavor == 'local' && 'Local' || 'Sync' }}DebugAndroidTest"
+
+      - name: Report what /proc actually allows without elevation
+        # The evidence docs/ANDROID.md quotes: which of the fields the process screen reads are
+        # readable to an ordinary app, and where the Shizuku tier is the only way to get the rest.
+        run: |
+          set -euo pipefail
+          echo "=== who am I ==="
+          adb shell id
+          echo "=== own process (our pid's /proc) ==="
+          MY_PID="$(adb shell pidof dev.pulse.android | tr -d '\r' | awk '{print $1}')"
+          echo "pid=$MY_PID"
+          adb shell "cat /proc/$MY_PID/status | head -6" || echo "(own status unreadable)"
+          echo "=== system-wide /proc entries an app can read ==="
+          for f in stat meminfo loadavg uptime version; do
+            if adb shell "cat /proc/$f > /dev/null 2>&1"; then echo "readable: /proc/$f"; else echo "denied:   /proc/$f"; fi
+          done
+          echo "=== another process's /proc (the field the process list needs) ==="
+          OTHER="$(adb shell 'ls -d /proc/[0-9]* 2>/dev/null | grep -v /proc/self | head -3' | tr -d '\r' | head -1)"
+          if [ -n "$OTHER" ]; then
+            pid="$(basename "$OTHER")"
+            for f in stat status cmdline; do
+              if adb shell "cat /proc/$pid/$f > /dev/null 2>&1"; then echo "readable: /proc/$pid/$f"; else echo "denied:   /proc/$pid/$f (needs Shizuku or root)"; fi
+            done
+          fi
+          echo "=== shizuku present on a stock emulator? ==="
+          adb shell pm list packages | grep -i shizuku || echo "no shizuku package (expected: the tier must fail closed)"
+
+      - name: Screenshot the running app
+        if: always()
+        run: |
+          set -euo pipefail
+          adb shell am start -n dev.pulse.android/.MainActivity > /dev/null 2>&1 || true
+          sleep 6
+          mkdir -p "$RUNNER_TEMP/shots"
+          adb exec-out screencap -p > "$RUNNER_TEMP/shots/pulse-api${{ matrix.api }}-${{ matrix.flavor }}.png" || true
+          adb shell dumpsys window 2>/dev/null | grep -E 'mCurrentFocus|mFocusedApp' | head -2 || true
+
+      - name: Upload screenshots and emulator log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pulse-android-emulator-api${{ matrix.api }}-${{ matrix.flavor }}
+          path: |
+            ${{ runner.temp }}/shots/*.png
+            ${{ runner.temp }}/emulator.log
           if-no-files-found: warn
