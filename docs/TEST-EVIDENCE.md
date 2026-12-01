@@ -372,3 +372,69 @@ Absolute "bug-free" is not a claim software can make. Open items for v1.0.x:
   but that has not been measured on bare metal in this release.
 * The History screen falls back to the in-memory ring when the store has no points yet (first
   minute of a session, before the first periodic flush).
+
+## 10. Pulse 1.2.0
+
+The v1.2.0 tag points at `4319289`; that is the tree every artifact below was built from. This
+section records this release's gates rather than rewriting the 1.1.0 evidence above.
+
+### Desktop and TUI, rebuilt locally
+
+| Gate | Result |
+| --- | --- |
+| `:app-desktop:fatJar` from the release tree | **pass** — `pulse-1.2.0.jar`, 25,118,164 bytes, SHA-256 `bfa68318cf0a846bac47b725e2e9acc69bbb1c94910b21e01771b1e68dd87a02` |
+| `:app-desktop:selftest` on the released jar | **pass** — `SELFTEST PASS · 14 checks · 56,339 ms` |
+| TUI on a real PTY | **pass** — `--tui --frames 3` renders the Overview, CPU and footer frames and exits 0 |
+| Windows zip | **pass** — `7z t pulse-1.2.0-windows-x64.zip` |
+| Windows installer | **structural only** — valid 7z-readable NSIS archive, 324 files; not installed or launched on Windows |
+| Tag reproduces the artifact | **pass** — rebuilt in a clean worktree at `v1.2.0` (`22m 8s`); the new jar hashes to `bfa68318cf0a846bac47b725e2e9acc69bbb1c94910b21e01771b1e68dd87a02`, byte-for-byte the released one |
+
+`packaging/checksums.sh` wrote `SHA256SUMS` for all seven desktop assets; the two signed APKs are
+covered by the release's own attachments and by CI's `apksigner verify`.
+
+### Android, built, signed and run by CI
+
+`.github/workflows/android.yml` was green twice on this exact tree: run `46749828502` on the
+branch (all six jobs) and run `46752299371` on the `v1.2.0` tag (all seven, including the
+release-attachment job). Four instrumented jobs ran the suite on KVM emulators at API 26 and 36,
+for `local` and `sync`:
+
+* the AVD is created with `ANDROID_AVD_HOME` pinned — the runner's `XDG_CONFIG_HOME` had made
+  `avdmanager` write the `.ini` where the emulator binary never looks;
+* the AVD uses the `pixel_2` profile (1080 × 1920, 420 dpi), confirmed in the boot log;
+* API 26 reported `booted: 26`, "Starting 12 tests … Finished 13 tests" with no failures;
+* a backticked test name with spaces failed at `dexBuilder` before it was renamed — DEX 038
+  (which `minSdk 26` produces) forbids spaces in a SimpleName. `typecheck.sh` gate 5 now checks
+  this on the host;
+* one API 36 job failed on a Maven Central HTTP 429 burst that outlasted three retries, so all
+  Gradle steps now retry five times with exponential backoff and `--refresh-dependencies`;
+* release APKs are signed with certificate SHA-256
+  `82:38:03:72:34:C0:EB:B1:36:9C:20:01:B0:23:F2:AB:98:39:C5:B0:42:8B:A9:74:F8:9D:5F:E7:68:60:DB:43`,
+  printed by `apksigner verify --print-certs` in the build job.
+
+The `/proc` report has two labelled vantage points. As `adb shell`, `/proc/stat`, `meminfo`,
+`loadavg`, `uptime`, `version` and another process's `/proc/1/{stat,status,cmdline}` are readable.
+Under `run-as dev.pulse.android` they are all denied — the hidepid wall. `/proc/self` stays
+readable, and `ProbeHonestyTest` passes on that same device because the probe reports the gap
+rather than inventing numbers. No Shizuku package exists on the image, so the elevated tier fails
+closed as designed. Screenshots for all four combinations are CI artifacts.
+
+### Repositories and AUR
+
+`packaging/repo/verify-repos.sh` passed **12/12 gates** against the rebuilt local repositories:
+pacman synced and verified the signed database, installed the package into a clean root and matched
+the jar hash; apt verified `InRelease`, resolved `1.2.0` and downloaded a `.deb` matching the
+release. Against the **published HTTPS site** with real clients: `apt-get update` verified
+`InRelease`, `apt-cache policy pulse` resolved `1.2.0`, and the downloaded `.deb` hashed to
+`aaeb59d28075fc2e13279604e9b3c85a20201697ad5d442167e50e13e3589bc8`. `pacman -Sy` verified the
+signed pulse database, `-Si` reported `1.2.0-1`, and the package's detached signature verified as
+a "Good signature" with the published key; its `opt/pulse/pulse.jar` hashed to the release jar.
+
+`makepkg 7.1.0` built `pulse-monitor-bin 1.2.0-1` from the published release with `--nodeps`
+(no Java needed to assemble a binary package); all four pinned `sha256sums` passed.
+
+### Still unverified
+
+No physical Android phone, no real Shizuku install, no release-signed desktop binary, no Windows
+install/launch, no native macOS DMG, and no AUR upload (the maintainer's account and SSH key are
+still needed).
