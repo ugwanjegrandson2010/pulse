@@ -209,7 +209,7 @@ class AndroidSqliteStore(context: Context) : Store {
             SQLiteDatabase.CONFLICT_REPLACE
         )
         if (origin != "local") {
-            dbc.execSQL("UPDATE origin SET last_seen = ? WHERE id = ?", arrayOf(now, origin))
+            dbc.execSQL("UPDATE origin SET last_seen = ? WHERE id = ?", arrayOf<Any?>(now, origin))
         }
     }
 
@@ -319,7 +319,7 @@ class AndroidSqliteStore(context: Context) : Store {
         synchronized(lock) {
             val dbc = requireDb()
             for ((res, before) in cut) {
-                dbc.execSQL("DELETE FROM chunk WHERE res=? AND start_ts < ?", arrayOf(res, before))
+                dbc.execSQL("DELETE FROM chunk WHERE res=? AND start_ts < ?", arrayOf<Any?>(res, before))
             }
         }
     }
