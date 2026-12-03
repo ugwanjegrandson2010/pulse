@@ -191,7 +191,7 @@ dependencies {
     implementation(fileTree("$CP") {
         include("*.jar")
         // Several AARs ship their own kotlin-stdlib, and the newest on the file tree wins over the
-        // plugin's — which surfaces as bogus @ExperimentalStdlibApi opt-in errors on `entries`.
+        // plugin's — which surfaces as bogus @ExperimentalStdlibApi opt-in errors on entries.
         exclude("kotlin-stdlib*.jar")
     })
     // Tests: JUnit/Robolectric/androidx.test all arrive through the same resolved graph.

@@ -1,5 +1,6 @@
 package dev.pulse.android.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -7,7 +8,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -17,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -116,7 +121,16 @@ fun MetricsScreen(viewModel: MonitorViewModel, open: (Destination) -> Unit) {
         if (capabilities.isNotEmpty()) {
             GlassCard(corner = 16.dp) {
                 SectionLabel("Data coverage")
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "What each source actually returned on this phone. A blocked source is " +
+                        "shown as a gap with its reason — never as a zero.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(Modifier.height(8.dp))
+                CoverageLegend()
+                Spacer(Modifier.height(12.dp))
                 capabilities.forEach { cap ->
                     CapabilityChip(cap)
                     Spacer(Modifier.height(10.dp))
@@ -147,7 +161,8 @@ private fun SeriesRow(reading: Reading, viewModel: MonitorViewModel) {
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
-                text = reading.series + if (def?.provenance == Provenance.ESTIMATED) " · estimated" else "",
+                text = reading.series +
+                    if (reading.provenance == Provenance.ESTIMATED) " · estimated" else "",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -209,4 +224,41 @@ private fun colorOf(series: String): Color = when {
     series.startsWith("power.") -> Color(0xFFF2B45C)
     series.startsWith("thermal.") || series.contains("temp") -> Color(0xFFF87474)
     else -> Color(0xFF56C8FC)
+}
+
+/**
+ * The four coverage states, spelled out once so the dots in the list are not a private code.
+ * The order matches severity: measured here → needs the optional shell tier → blocked by the
+ * platform → this device has no such sensor.
+ */
+@Composable
+private fun CoverageLegend() {
+    val entries = listOf(
+        Color(0xFF40C896) to "measured here",
+        Color(0xFFA88CFA) to "needs Shizuku",
+        Color(0xFFF87474) to "blocked by Android",
+        Color(0xFF8A96A6) to "not on this device"
+    )
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        entries.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                row.forEach { (tint, label) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(
+                            Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(tint)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
 }

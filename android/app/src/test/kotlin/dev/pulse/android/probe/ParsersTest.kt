@@ -208,4 +208,65 @@ class ParsersTest {
         assertNull(Parsers.rate(1.0, 2.0, 2_000, 1_000))      // clock went backwards
         assertNull(Parsers.rate(-1.0, 2.0, 0, 1_000))
     }
+
+    // ------------------------------------------------------------------ /proc/pressure
+
+    @Test
+    fun `pressure parses the some line and ignores full and junk`() {
+        val raw = """
+            some avg10=1.23 avg60=0.45 avg300=0.12 total=12345678
+            full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+        """.trimIndent()
+        val p = Parsers.parsePressure(raw)
+        requireNotNull(p)
+        assertEquals(1.23, p.avg10, 0.001)
+        assertEquals(0.45, p.avg60, 0.001)
+        assertEquals(0.12, p.avg300, 0.001)
+        assertEquals(12_345_678L, p.totalUs)
+        // A "full"-only file is not the signal we asked for.
+        assertNull(Parsers.parsePressure("full avg10=0.00 avg60=0.00 avg300=0.00 total=0"))
+        assertNull(Parsers.parsePressure("some avg10=not-a-number"))
+        assertNull(Parsers.parsePressure("some avg10=101 avg60=0 avg300=0 total=1"))
+        assertNull(Parsers.parsePressure(null))
+    }
+
+    // ------------------------------------------------------------------ load average
+
+    @Test
+    fun `load average takes the three leading numbers and rejects junk`() {
+        val load = Parsers.parseLoadAvg("0.52 0.58 0.59 1/1234 5678\n")
+        requireNotNull(load)
+        assertEquals(0.52, load.one, 0.001)
+        assertEquals(0.58, load.five, 0.001)
+        assertEquals(0.59, load.fifteen, 0.001)
+        assertNull(Parsers.parseLoadAvg("0.52 0.58"))
+        assertNull(Parsers.parseLoadAvg("-1 0 0"))
+        assertNull(Parsers.parseLoadAvg(null))
+    }
+
+    // ------------------------------------------------------------------ ps TIME
+
+    @Test
+    fun `ps time parses hh mm ss, mm ss and day prefixes`() {
+        assertEquals(90.0, Parsers.parsePsTime("00:01:30")!!, 0.001)
+        assertEquals(754.0, Parsers.parsePsTime("12:34")!!, 0.001)
+        assertEquals(3_600.0, Parsers.parsePsTime("01:00:00")!!, 0.001)
+        assertEquals(86_400.0 + 3_661.0, Parsers.parsePsTime("1-01:01:01")!!, 0.001)
+        assertEquals(42.0, Parsers.parsePsTime("42")!!, 0.001)
+        assertNull(Parsers.parsePsTime(""))
+        assertNull(Parsers.parsePsTime("not-time"))
+        assertNull(Parsers.parsePsTime("1:2:3:4"))
+        assertNull(Parsers.parsePsTime(null))
+    }
+
+    // ------------------------------------------------------------------ cumulative CPU ms
+
+    @Test
+    fun `cumulative cpu milliseconds become percent of one core`() {
+        // 500 ms of CPU over a 2 s window is a quarter of one core.
+        assertEquals(25.0, Parsers.cpuPctFromCumulativeMs(1_000, 1_500, 2_000)!!, 0.001)
+        assertNull(Parsers.cpuPctFromCumulativeMs(null, 1_500, 2_000))  // no baseline
+        assertNull(Parsers.cpuPctFromCumulativeMs(2_000, 1_000, 2_000)) // counter reset
+        assertNull(Parsers.cpuPctFromCumulativeMs(1_000, 1_500, 0))     // no elapsed time
+    }
 }

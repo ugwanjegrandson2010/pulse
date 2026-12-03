@@ -36,6 +36,9 @@ data class Capability(
 object Capabilities {
     const val CPU_SYSTEM = "cpu.system"
     const val CPU_OWN = "cpu.own"
+    const val CPU_HEADROOM = "cpu.headroom"
+    const val CPU_PRESSURE = "cpu.pressure"
+    const val LOAD = "sys.load"
     const val MEMINFO = "mem"
     const val NETWORK = "net"
     const val BATTERY = "battery"

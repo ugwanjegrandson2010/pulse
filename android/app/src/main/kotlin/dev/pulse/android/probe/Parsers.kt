@@ -215,4 +215,97 @@ object Parsers {
         if (delta < 0) return null // counter reset (interface bounce)
         return delta / ((currentMs - previousMs) / 1000.0)
     }
+
+    // ------------------------------------------------------------------ pressure / load
+
+    /**
+     * One PSI ("pressure stall information") line, e.g.
+     *   `some avg10=1.23 avg60=0.45 avg300=0.12 total=12345678`
+     *
+     * `avg10/60/300` are the percentage of wall-clock time at least one task was stalled on the
+     * resource over 10 s / 60 s / 5 min. That is a genuinely different signal from utilisation:
+     * a machine can be 100 % busy and healthy, or 20 % busy and stalling. We expose it as its own
+     * series rather than folding it into "CPU %", because conflating the two would be dishonest.
+     *
+     * Only the `some` line is used; `full` (all tasks stalled) is absent for CPU on most kernels.
+     */
+    data class Pressure(val avg10: Double, val avg60: Double, val avg300: Double, val totalUs: Long)
+
+    fun parsePressure(raw: String?): Pressure? {
+        if (raw == null) return null
+        val line = raw.lineSequence().firstOrNull { it.trim().startsWith("some ") } ?: return null
+        val fields = HashMap<String, String>()
+        for (token in line.trim().split(Regex("\\s+"))) {
+            val eq = token.indexOf('=')
+            if (eq > 0) fields[token.substring(0, eq)] = token.substring(eq + 1)
+        }
+        val avg10 = fields["avg10"]?.toDoubleOrNull() ?: return null
+        val avg60 = fields["avg60"]?.toDoubleOrNull() ?: return null
+        val avg300 = fields["avg300"]?.toDoubleOrNull() ?: return null
+        if (avg10 !in 0.0..100.0 || avg60 !in 0.0..100.0 || avg300 !in 0.0..100.0) return null
+        return Pressure(avg10, avg60, avg300, fields["total"]?.toLongOrNull() ?: 0L)
+    }
+
+    /** `/proc/loadavg`: `0.52 0.58 0.59 1/1234 5678` — the first three numbers only. */
+    data class LoadAvg(val one: Double, val five: Double, val fifteen: Double)
+
+    fun parseLoadAvg(raw: String?): LoadAvg? {
+        if (raw == null) return null
+        val parts = raw.trim().split(Regex("\\s+"))
+        if (parts.size < 3) return null
+        val one = parts[0].toDoubleOrNull() ?: return null
+        val five = parts[1].toDoubleOrNull() ?: return null
+        val fifteen = parts[2].toDoubleOrNull() ?: return null
+        if (one < 0.0 || five < 0.0 || fifteen < 0.0) return null
+        return LoadAvg(one, five, fifteen)
+    }
+
+    /**
+     * `ps -o TIME` cumulative CPU as seconds. toybox prints `HH:MM:SS`; some builds print
+     * `MM:SS`, and a long-running process can carry a `D-` day prefix. Anything else is null —
+     * a misread TIME would turn into a CPU percentage for the wrong process.
+     */
+    fun parsePsTime(raw: String?): Double? {
+        if (raw == null) return null
+        var text = raw.trim()
+        if (text.isEmpty()) return null
+        var days = 0L
+        val dash = text.indexOf('-')
+        if (dash > 0) {
+            days = text.substring(0, dash).toLongOrNull() ?: return null
+            text = text.substring(dash + 1)
+        }
+        val parts = text.split(':')
+        val seconds = when (parts.size) {
+            3 -> {
+                val h = parts[0].toLongOrNull() ?: return null
+                val m = parts[1].toLongOrNull() ?: return null
+                val s = parts[2].toLongOrNull() ?: return null
+                h * 3600 + m * 60 + s
+            }
+            2 -> {
+                val m = parts[0].toLongOrNull() ?: return null
+                val s = parts[1].toLongOrNull() ?: return null
+                m * 60 + s
+            }
+            1 -> parts[0].toLongOrNull() ?: return null
+            else -> return null
+        }
+        if (seconds < 0) return null
+        return (days * 86_400 + seconds).toDouble()
+    }
+
+    /**
+     * CPU percentage from two cumulative millisecond counters over an elapsed window, expressed
+     * as percent of one core (matching [processCpuPct]). Used for `ps` TIME deltas in the
+     * elevated tier, which are cumulative seconds rather than jiffies.
+     *
+     * Returns null on a counter reset or a non-advancing clock, never a fabricated zero.
+     */
+    fun cpuPctFromCumulativeMs(previousMs: Long?, currentMs: Long, elapsedMs: Long): Double? {
+        if (previousMs == null || elapsedMs <= 0L) return null
+        val delta = currentMs - previousMs
+        if (delta < 0L) return null
+        return (delta.toDouble() / elapsedMs * 100.0).coerceIn(0.0, 100_000.0)
+    }
 }

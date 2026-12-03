@@ -414,10 +414,14 @@ for `local` and `sync`:
 
 The `/proc` report has two labelled vantage points. As `adb shell`, `/proc/stat`, `meminfo`,
 `loadavg`, `uptime`, `version` and another process's `/proc/1/{stat,status,cmdline}` are readable.
-Under `run-as dev.pulse.android` they are all denied — the hidepid wall. `/proc/self` stays
-readable, and `ProbeHonestyTest` passes on that same device because the probe reports the gap
-rather than inventing numbers. No Shizuku package exists on the image, so the elevated tier fails
-closed as designed. Screenshots for all four combinations are CI artifacts.
+The original step ran `run-as` before the package was guaranteed installed and printed
+`run-as: unknown package`, so its "denied" rows were an artifact and are not evidence. The step
+now re-installs the debug APK when needed and adds `/proc/pressure/{cpu,memory,io}` plus the
+per-core `cpufreq`/`cpuidle` sysfs nodes. The policy-level facts are in `docs/ANDROID.md`: `stat`,
+`loadavg`, `uptime`, `version` and `vmstat` are `neverallow`-denied; `meminfo` and `/proc/self/*`
+are allowed. `ProbeHonestyTest` passes on-device because the probe reports a gap rather than
+inventing numbers. No Shizuku package exists on the image, so the elevated tier fails closed as
+designed. Screenshots for all four combinations are CI artifacts.
 
 ### Repositories and AUR
 
@@ -438,3 +442,58 @@ a "Good signature" with the published key; its `opt/pulse/pulse.jar` hashed to t
 No physical Android phone, no real Shizuku install, no release-signed desktop binary, no Windows
 install/launch, no native macOS DMG, and no AUR upload (the maintainer's account and SSH key are
 still needed).
+
+## 11. Android coverage research (after 1.2.0)
+
+The Android app disclosed that system CPU, load average and other apps' processes were missing.
+This section records what was researched, what is actually a platform limit, and what was built
+in response. Nothing here is claimed as on-device-verified until the next emulator run reports it.
+
+### What is impossible without elevation
+
+AOSP's `system/sepolicy/private/app_neverallows.te` contains `neverallow all_untrusted_apps`
+rules for `proc_stat`, `proc_loadavg`, `proc_uptime`, `proc_version` and `proc_vmstat`. Those
+files are world-readable at the Unix level; SELinux is what returns `EACCES` to an app. The same
+file denies `proc_uid_time_in_state`, `proc_uid_concurrent_active_time`,
+`proc_uid_concurrent_policy_time` and `proc_uid_cpupower`. No runtime permission lifts any of
+them — this is the Android 8+ privacy boundary, and it is why the 1.2.0 disclosure was accurate.
+
+`/proc/meminfo` is the explicit exception (`system/sepolicy/private/app.te`), as is
+`/proc/self/*`. The PSI files (`proc_pressure_cpu`, `proc_pressure_io`, `proc_pressure_mem`) are
+labelled in `file.te` but no `appdomain` allow exists for them in any recent branch
+(`android13`–`android16-release`), so an ordinary app cannot read `/proc/pressure/*` either; the
+elevated tier can. `ActivityManager.getProcessMemoryInfo()` returns zero for other UIDs for
+ordinary apps since Android Q; the other-UID `SystemHealthManager` statistics need
+`BATTERY_STATS`, not `PACKAGE_USAGE_STATS`. `android.system.Os` exposes neither `sysinfo()` nor
+`StructSysinfo`, so load average has no documented syscall path without JNI.
+
+### What was built
+
+| Change | File |
+| --- | --- |
+| API 36 `SystemHealthManager.getCpuHeadroom(null)` proxy, `NaN`/unsupported → unavailable | `AndroidProbe.kt` |
+| PSI parser; direct read tried first, Shizuku `/proc/pressure/cpu` as the working path | `AndroidProbe.kt`, `Parsers.kt` |
+| Shizuku tier reads `/proc/stat`, `/proc/meminfo`, `/proc/loadavg`, `/proc/pressure/cpu` in one shell call | `ShizukuTier.kt`, `AndroidProbe.kt` |
+| Real per-process CPU% from `ps` `TIME` deltas (was always 0) | `ShizukuTier.kt`, `Parsers.kt` |
+| `cpu.headroom.pct`, `cpu.pressure.pct`, `cpu.own.pct`, `sys.load.{1,5,15}m` series | `MetricRegistry.kt` |
+| Desktop parity for `sys.load.5m`/`15m` (`/proc/loadavg`, OSHI), including a genuine `0.00` | `LinuxProbe.kt`, `OshiProbe.kt` |
+| Per-source coverage legend (measured / needs Shizuku / blocked / unsupported) | `MetricsScreen.kt` |
+| `Estimated` pill on the CPU hero when the value is headroom-derived | `Overview.kt` |
+| CI probe re-installs the APK before `run-as`, and records PSI + sysfs readability | `.github/workflows/android.yml` |
+
+The headroom value is never presented as literal utilisation: the hero card shows
+`100 − headroom`, tags it `Estimated`, and the Data coverage card names the API. When the device
+returns `NaN` (too little workload) or the API is absent, the series is unavailable with the
+reason — not zero.
+
+### Verification
+
+The JVM parser tests cover PSI (`some` vs `full`, out-of-range, junk), load average, `ps` TIME
+(`HH:MM:SS`, `MM:SS`, `D-` prefix, junk) and cumulative-ms deltas (baseline, reset, zero window).
+`ParsersTest` ran **20/20** and `:core:test` ran **25/25**, the two new ones being
+`AndroidCoverageTest`: every added id is registered, and the pipeline keeps the value instead of
+dropping it as "unknown". The Android Kotlin gate, `packaging/android/typecheck.sh`, reported
+**`ANDROID TYPECHECK PASS`** for main, unit-test and instrumented sources against `android.jar`
+36. The emulator jobs are the only place the tier and the pressure files can be exercised; until
+their next green run, the on-device readability of `/proc/pressure/*` and the sysfs
+`cpufreq`/`cpuidle` nodes is **unverified**.

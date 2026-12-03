@@ -51,7 +51,15 @@ class OshiProbe : Probe {
         val os = si.operatingSystem
         put("sys.uptime.sec", os.systemUptime.toDouble())
         put("sys.boot.time", (nowMs - os.systemUptime * 1000.0))
-        put("sys.load.1m", runCatching { si.hardware.processor.getSystemLoadAverage(1).firstOrNull() ?: 0.0 }.getOrDefault(0.0).takeIf { it > 0 })
+        // OSHI returns -1 for a window the platform cannot provide (Windows), so each value is
+        // emitted only when it is real; the three windows are independent readings.
+        runCatching { si.hardware.processor.getSystemLoadAverage(3) }.getOrNull()?.let { load ->
+            val ids = arrayOf("sys.load.1m", "sys.load.5m", "sys.load.15m")
+            for (i in ids.indices) {
+                val v = load.getOrNull(i) ?: continue
+                if (v >= 0.0) put(ids[i], v)
+            }
+        }
 
         collectCpu(nowMs, ::put)
         collectMemory(::put)

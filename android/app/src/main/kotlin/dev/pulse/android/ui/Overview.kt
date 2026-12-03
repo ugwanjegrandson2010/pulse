@@ -37,9 +37,11 @@ import dev.pulse.android.ui.components.LinkCard
 import dev.pulse.android.ui.components.SectionLabel
 import dev.pulse.android.ui.components.Sparkline
 import dev.pulse.android.ui.components.StatTile
+import dev.pulse.android.ui.components.TagPill
 import dev.pulse.core.metrics.MetricRegistry
 import dev.pulse.core.model.Format
 import dev.pulse.core.model.MetricState
+import dev.pulse.core.model.Provenance
 import dev.pulse.core.model.Reading
 import dev.pulse.core.model.Unit as MetricUnit
 
@@ -144,6 +146,12 @@ fun Overview(viewModel: MonitorViewModel, open: (Destination) -> Unit) {
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface
                 )
+                // Android 16's headroom-derived utilization is an estimate; saying so on the
+                // hero card is the difference between a useful proxy and a fabricated number.
+                if (cpu.provenance == Provenance.ESTIMATED) {
+                    Spacer(Modifier.height(4.dp))
+                    TagPill(cpu.provenance.label, tint = Color(0xFFF2B45C))
+                }
             } else {
                 Text(
                     text = "—",

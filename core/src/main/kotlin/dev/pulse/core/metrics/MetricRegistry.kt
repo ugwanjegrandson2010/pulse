@@ -83,11 +83,23 @@ object MetricRegistry {
             retention = Retention.ONE_MINUTE, unavailable = "Windows-only metric")
         m("sys.load.1m", "Load average (1 min)", Unit.RATIO, SeriesKind.GAUGE, MetricGroup.SYSTEM, 0.0, 10_000.0, 2,
             retention = Retention.TEN_SECONDS, unavailable = "Load average is a Unix concept")
+        m("sys.load.5m", "Load average (5 min)", Unit.RATIO, SeriesKind.GAUGE, MetricGroup.SYSTEM, 0.0, 10_000.0, 2,
+            retention = Retention.TEN_SECONDS, unavailable = "Load average is a Unix concept")
+        m("sys.load.15m", "Load average (15 min)", Unit.RATIO, SeriesKind.GAUGE, MetricGroup.SYSTEM, 0.0, 10_000.0, 2,
+            retention = Retention.TEN_SECONDS, unavailable = "Load average is a Unix concept")
     }
 
     // ---------------- CPU ----------------
     private fun cpu() {
         m("cpu.total.pct", "CPU utilization", Unit.PERCENT, SeriesKind.DERIVED, MetricGroup.CPU, 0.0, 100.0, 1)
+        m("cpu.headroom.pct", "CPU headroom", Unit.PERCENT, SeriesKind.GAUGE, MetricGroup.CPU, 0.0, 100.0, 1, 0,
+            Provenance.REPORTED, retention = Retention.TEN_SECONDS,
+            unavailable = "Needs Android 16 (API 36) SystemHealthManager.getCpuHeadroom()")
+        m("cpu.pressure.pct", "CPU pressure", Unit.PERCENT, SeriesKind.GAUGE, MetricGroup.CPU, 0.0, 100.0, 1, 0,
+            Provenance.REPORTED, retention = Retention.TEN_SECONDS,
+            unavailable = "Needs kernel pressure-stall information (/proc/pressure/cpu) or the elevated tier")
+        m("cpu.own.pct", "Pulse CPU", Unit.PERCENT, SeriesKind.DERIVED, MetricGroup.CPU, 0.0, 100.0, 1,
+            retention = Retention.ONE_MINUTE)
         m("cpu.user.pct", "User", Unit.PERCENT, SeriesKind.DERIVED, MetricGroup.CPU, 0.0, 100.0, 1, retention = Retention.ONE_MINUTE)
         m("cpu.system.pct", "System", Unit.PERCENT, SeriesKind.DERIVED, MetricGroup.CPU, 0.0, 100.0, 1, retention = Retention.ONE_MINUTE)
         m("cpu.iowait.pct", "I/O wait", Unit.PERCENT, SeriesKind.DERIVED, MetricGroup.CPU, 0.0, 100.0, 1,

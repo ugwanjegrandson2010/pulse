@@ -33,6 +33,21 @@ import dev.pulse.core.pipeline.ProbeResult
 import java.io.File
 
 /**
+ * Whole-machine counters an elevated tier can read where a normal app cannot.
+ *
+ * Every field is nullable on purpose: a tier that can read `/proc/stat` but not `/proc/meminfo`
+ * reports exactly that, and the probe renders the missing half as unavailable. Nothing here is
+ * ever defaulted to zero — a zero would be indistinguishable from a real idle machine.
+ */
+data class TierSystem(
+    val cpuTicks: LongArray? = null,
+    val memTotalBytes: Double? = null,
+    val memAvailableBytes: Double? = null,
+    val load: Parsers.LoadAvg? = null,
+    val cpuPressure: Parsers.Pressure? = null
+)
+
+/**
  * The privileged tier's contribution to the process list, if one is granted.
  *
  * A tier that cannot produce the *whole* table returns null: a half-populated process list looks
@@ -40,6 +55,13 @@ import java.io.File
  */
 interface ProcessTier {
     fun sample(nowMs: Long): List<ProcessSample>?
+
+    /**
+     * System-wide counters from the same shell vantage point. Default is "the tier has none",
+     * so a future tier that only knows about processes does not have to implement this.
+     */
+    fun system(): TierSystem? = null
+
     val description: String
 }
 
@@ -80,7 +102,6 @@ class AndroidProbe(context: Context) : Probe {
     private var lastNetAtMs = 0L
     private var lastRxBytes = -1.0
     private var lastTxBytes = -1.0
-    private var lastSelf: Parsers.SelfStat? = null
     private var lastSelfAtMs = 0L
     private var lastSelfTicks: Long? = null
     private var sysfsCpuDirs: List<File>? = null
@@ -96,12 +117,16 @@ class AndroidProbe(context: Context) : Probe {
     // ------------------------------------------------------------------ collect
 
     override fun collect(nowMs: Long): ProbeResult {
-        val out = ArrayList<Reading>(48)
-        val caps = ArrayList<Capability>(8)
+        val out = ArrayList<Reading>(56)
+        val caps = ArrayList<Capability>(12)
 
-        cpuSystem(out, nowMs, caps)
+        // One elevated shell call feeds both CPU and memory; spawning it twice per tick would be
+        // wasteful, and the two readings would come from different instants.
+        val tierSystem = runCatching { tier?.system() }.getOrNull()
+
+        cpuSystem(out, nowMs, caps, tierSystem)
         cpuFrequency(out, nowMs, caps)
-        memory(out, nowMs, caps)
+        memory(out, nowMs, caps, tierSystem)
         network(out, nowMs, caps)
         storage(out, nowMs, caps)
         battery(out, nowMs, caps)
@@ -116,38 +141,160 @@ class AndroidProbe(context: Context) : Probe {
 
     // ------------------------------------------------------------------ CPU
 
-    private fun cpuSystem(out: MutableList<Reading>, now: Long, caps: MutableList<Capability>) {
+    private fun cpuSystem(
+        out: MutableList<Reading>,
+        now: Long,
+        caps: MutableList<Capability>,
+        tierSystem: TierSystem?
+    ) {
+        // The direct read succeeds only on a device where SELinux lets this app through (rooted /
+        // permissive). On stock Android it throws EACCES and `line` is null — which is the normal
+        // case, not an error to hide.
         val line = runCatching {
             File("/proc/stat").useLines { lines -> lines.firstOrNull { it.startsWith("cpu ") } }
         }.getOrNull()
 
-        val ticks = Parsers.parseProcStatCpu(line)
-        if (ticks == null) {
-            val reason = if (line == null) {
-                "Android hides /proc/stat from apps (SELinux) — system CPU needs the elevated tier"
+        val direct = Parsers.parseProcStatCpu(line)
+        val tierTicks = tierSystem?.cpuTicks
+        val ticks = direct ?: tierTicks
+        val source = when {
+            direct != null -> "/proc/stat"
+            tierTicks != null -> "Shizuku · /proc/stat"
+            else -> null
+        }
+
+        if (ticks != null) {
+            val previous = lastProcStat
+            lastProcStat = ticks
+            val busy = Parsers.busyPct(previous, ticks)
+            if (busy == null) {
+                out += Reading.unavailable("cpu.total.pct", "waiting for the first tick delta", now)
+                caps += Capability(
+                    Capabilities.CPU_SYSTEM, "System CPU", CapState.OK,
+                    "first sample in progress ($source)"
+                )
             } else {
-                "/proc/stat returned an unreadable first line"
+                out += Reading.ok("cpu.total.pct", busy, now)
+                Parsers.iowaitPct(previous, ticks)?.let { out += Reading.ok("cpu.iowait.pct", it, now) }
+                caps += Capability(Capabilities.CPU_SYSTEM, "System CPU", CapState.OK, source!!)
             }
-            out += Reading.unavailable("cpu.total.pct", reason, now)
-            out += Reading.unavailable("cpu.iowait.pct", reason, now)
-            caps += Capability(
-                Capabilities.CPU_SYSTEM, "System CPU", CapState.DENIED, reason,
-                unlock = "System-wide CPU is readable by the shell. Grant the elevated tier to see it."
-            )
+        } else {
+            // No tick counters. Android 16 added a permission-free headroom estimate; when the
+            // device implements it, utilization is 100 − headroom and is labelled ESTIMATED,
+            // because that is exactly what it is. When it does not, the gap is stated plainly.
+            val headroom = cpuHeadroomPct()
+            if (headroom != null) {
+                out += Reading.ok("cpu.total.pct", (100.0 - headroom).coerceIn(0.0, 100.0), now, Provenance.ESTIMATED)
+                out += Reading.ok("cpu.headroom.pct", headroom, now, Provenance.REPORTED)
+                caps += Capability(
+                    Capabilities.CPU_SYSTEM, "System CPU", CapState.OK,
+                    "Android 16 CPU headroom — utilization is 100 − headroom, an estimate"
+                )
+                caps += Capability(
+                    Capabilities.CPU_HEADROOM, "CPU headroom", CapState.OK,
+                    "SystemHealthManager.getCpuHeadroom()"
+                )
+            } else {
+                val reason = if (line == null) {
+                    "Android hides /proc/stat and /proc/loadavg from apps (SELinux neverallow) — " +
+                        "Android 16 CPU headroom or the elevated tier is the only no-root path"
+                } else {
+                    "/proc/stat returned an unreadable first line"
+                }
+                out += Reading.unavailable("cpu.total.pct", reason, now)
+                out += Reading.unavailable("cpu.iowait.pct", reason, now)
+                caps += Capability(
+                    Capabilities.CPU_SYSTEM, "System CPU", CapState.ELEVATED, reason,
+                    unlock = "System-wide CPU is readable by the shell. Grant the elevated tier to see it."
+                )
+                caps += Capability(
+                    Capabilities.CPU_HEADROOM, "CPU headroom", CapState.UNSUPPORTED,
+                    if (Build.VERSION.SDK_INT >= 36) {
+                        "getCpuHeadroom() returned no estimate on this device"
+                    } else {
+                        "needs Android 16 (API 36); this device is API ${Build.VERSION.SDK_INT}"
+                    }
+                )
+                out += Reading.unavailable(
+                    "cpu.headroom.pct",
+                    if (Build.VERSION.SDK_INT >= 36) "getCpuHeadroom() returned no estimate"
+                    else "needs Android 16 (API 36)",
+                    now
+                )
+            }
             lastProcStat = null
+        }
+
+        // Load average lives in /proc/loadavg, which the same neverallow covers. Only the
+        // elevated tier can supply it, and only then is it shown.
+        val load = tierSystem?.load
+        if (load != null) {
+            out += Reading.ok("sys.load.1m", load.one, now, Provenance.REPORTED)
+            out += Reading.ok("sys.load.5m", load.five, now, Provenance.REPORTED)
+            out += Reading.ok("sys.load.15m", load.fifteen, now, Provenance.REPORTED)
+            caps += Capability(Capabilities.LOAD, "Load average", CapState.OK, "Shizuku · /proc/loadavg")
+        } else {
+            caps += Capability(
+                Capabilities.LOAD, "Load average", CapState.ELEVATED,
+                "Android hides /proc/loadavg from apps (SELinux neverallow)",
+                unlock = "Readable by the shell; grant the elevated tier."
+            )
+            val reason = "Android hides /proc/loadavg from apps (SELinux neverallow)"
+            out += Reading.unavailable("sys.load.1m", reason, now)
+            out += Reading.unavailable("sys.load.5m", reason, now)
+            out += Reading.unavailable("sys.load.15m", reason, now)
+        }
+
+        cpuPressure(out, now, caps, tierSystem)
+    }
+
+    /**
+     * Android 16's CPU headroom, the only permission-free whole-device CPU signal on stock
+     * Android. Returns null when the API is absent, the device does not implement it, or it
+     * reports NaN ("not enough workload to estimate") — all of which mean "no number", not zero.
+     */
+    private fun cpuHeadroomPct(): Double? {
+        if (Build.VERSION.SDK_INT < 36) return null
+        return runCatching {
+            val health = appContext.getSystemService(android.os.health.SystemHealthManager::class.java)
+                ?: return null
+            val value = health.getCpuHeadroom(null)
+            if (value.isNaN() || value < 0f || value > 100f) null else value.toDouble()
+        }.getOrNull()
+    }
+
+    /**
+     * `/proc/pressure/cpu` (PSI) is a different, honest signal: the share of wall-clock time at
+     * least one task was stalled waiting for CPU. AOSP grants untrusted apps no read access to
+     * the PSI files, so on stock Android this only succeeds through the elevated tier; the probe
+     * tries the direct read anyway (a rooted or permissive device can answer) and reports which
+     * source it used. A failed read is a stated gap, never a zero.
+     */
+    private fun cpuPressure(
+        out: MutableList<Reading>,
+        now: Long,
+        caps: MutableList<Capability>,
+        tierSystem: TierSystem?
+    ) {
+        val direct = Parsers.parsePressure(
+            runCatching { File("/proc/pressure/cpu").readText() }.getOrNull()
+        )
+        val pressure = direct ?: tierSystem?.cpuPressure
+        if (pressure == null) {
+            val reason = "Android grants apps no read access to /proc/pressure/cpu (SELinux)"
+            caps += Capability(
+                Capabilities.CPU_PRESSURE, "CPU pressure", CapState.ELEVATED, reason,
+                unlock = "Readable by the shell; grant the elevated tier."
+            )
+            out += Reading.unavailable("cpu.pressure.pct", reason, now)
             return
         }
-        val previous = lastProcStat
-        lastProcStat = ticks
-        val busy = Parsers.busyPct(previous, ticks)
-        if (busy == null) {
-            out += Reading.unavailable("cpu.total.pct", "waiting for the first tick delta", now)
-            caps += Capability(Capabilities.CPU_SYSTEM, "System CPU", CapState.OK, "first sample in progress")
-            return
-        }
-        out += Reading.ok("cpu.total.pct", busy, now)
-        Parsers.iowaitPct(previous, ticks)?.let { out += Reading.ok("cpu.iowait.pct", it, now) }
-        caps += Capability(Capabilities.CPU_SYSTEM, "System CPU", CapState.OK, "/proc/stat")
+        val source = if (direct != null) "/proc/pressure/cpu" else "Shizuku · /proc/pressure/cpu"
+        out += Reading.ok("cpu.pressure.pct", pressure.avg10, now, Provenance.REPORTED)
+        caps += Capability(
+            Capabilities.CPU_PRESSURE, "CPU pressure", CapState.OK,
+            "$source — share of time tasks stalled on CPU (10 s average)"
+        )
     }
 
     private fun cpuFrequency(out: MutableList<Reading>, now: Long, caps: MutableList<Capability>) {
@@ -187,11 +334,44 @@ class AndroidProbe(context: Context) : Probe {
 
     // ------------------------------------------------------------------ memory
 
-    private fun memory(out: MutableList<Reading>, now: Long, caps: MutableList<Capability>) {
+    private fun memory(
+        out: MutableList<Reading>,
+        now: Long,
+        caps: MutableList<Capability>,
+        tierSystem: TierSystem?
+    ) {
         val readable = runCatching { File("/proc/meminfo").canRead() }.getOrDefault(false)
         if (!readable) {
-            // The kernel file is unreadable: fall back to the platform's own view so memory is
-            // never simply absent, and say which one is on screen.
+            // The kernel file is unreadable: first try the elevated tier's copy of the same file,
+            // then the platform's own view, so memory is never simply absent. Say which one it is.
+            val tierTotal = tierSystem?.memTotalBytes
+            val tierAvailable = tierSystem?.memAvailableBytes
+            if (tierTotal != null && tierTotal > 0.0) {
+                out += Reading.ok("mem.total.bytes", tierTotal, now, Provenance.REPORTED)
+                if (tierAvailable != null) {
+                    val used = (tierTotal - tierAvailable).coerceAtLeast(0.0)
+                    out += Reading.ok("mem.available.bytes", tierAvailable, now, Provenance.REPORTED)
+                    out += Reading.ok("mem.used.bytes", used, now, Provenance.DERIVED)
+                    out += Reading.ok(
+                        "mem.pressure.pct", (used / tierTotal * 100.0).coerceIn(0.0, 100.0), now,
+                        Provenance.DERIVED
+                    )
+                    caps += Capability(Capabilities.MEMINFO, "Memory", CapState.OK, "Shizuku · /proc/meminfo")
+                } else {
+                    // Total without available would make "used" equal to total — a fabricated
+                    // 100 %. Report the half that is real and name the half that is not.
+                    out += Reading.unavailable(
+                        "mem.available.bytes",
+                        "Shizuku read /proc/meminfo but neither MemAvailable nor MemFree was present",
+                        now
+                    )
+                    caps += Capability(
+                        Capabilities.MEMINFO, "Memory", CapState.OK,
+                        "Shizuku · /proc/meminfo (total only; available missing)"
+                    )
+                }
+                return
+            }
             val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
             val info = ActivityManager.MemoryInfo().also { mi -> am?.getMemoryInfo(mi) }
             val total = info.totalMem.toDouble()
@@ -444,12 +624,46 @@ class AndroidProbe(context: Context) : Probe {
     // ------------------------------------------------------------------ processes (T0)
 
     private fun processes(now: Long, out: MutableList<Reading>, caps: MutableList<Capability>): List<ProcessSample> {
+        // Pulse's own CPU is readable at every tier (own /proc/self/stat), so it is emitted
+        // before the elevated branch: turning Shizuku on must not remove a series that was
+        // already measured. The first tick has no baseline, so the series says it is waiting
+        // rather than printing a fabricated 0 %.
+        val line = runCatching {
+            File("/proc/self/stat").readLines().firstOrNull()
+        }.getOrNull()
+        val self = Parsers.parseSelfStat(line)
+        val ownPct = self?.let { s ->
+            val ticks = s.utime + s.stime
+            val elapsed = if (lastSelfAtMs > 0) now - lastSelfAtMs else -1L
+            val pct = if (elapsed > 0) Parsers.processCpuPct(lastSelfTicks, ticks, elapsed) else null
+            lastSelfAtMs = now
+            lastSelfTicks = ticks
+            pct
+        }
+        if (ownPct != null) {
+            out += Reading.ok("cpu.own.pct", ownPct, now)
+            caps += Capability(
+                Capabilities.CPU_OWN, "Pulse CPU", CapState.OK, "/proc/self/stat — this app's own CPU"
+            )
+        } else {
+            out += Reading.unavailable("cpu.own.pct", "waiting for the first tick delta", now)
+            caps += Capability(
+                Capabilities.CPU_OWN, "Pulse CPU",
+                if (self == null) CapState.DENIED else CapState.OK,
+                if (self == null) "/proc/self/stat unreadable" else "/proc/self/stat — first sample in progress"
+            )
+        }
+
         val elevated = runCatching { tier?.sample(now) }.getOrNull()
         if (elevated != null) {
             caps += Capability(
                 Capabilities.PROCESSES_ALL, "All processes", CapState.OK, tier?.description ?: "elevated tier"
             )
-            lastSelf = null
+            caps += Capability(
+                Capabilities.PROCESSES_SELF, "Own process",
+                if (self == null) CapState.DENIED else CapState.OK,
+                if (self == null) "/proc/self/stat unreadable" else "/proc/self/stat"
+            )
             return elevated
         }
 
@@ -461,22 +675,11 @@ class AndroidProbe(context: Context) : Probe {
 
         // Own process only. This is the T0 floor: one real row, explicitly labelled, instead of a
         // list that pretends to be the machine.
-        val line = runCatching {
-            File("/proc/self/stat").readLines().firstOrNull()
-        }.getOrNull()
-        val self = Parsers.parseSelfStat(line)
         if (self == null) {
             caps += Capability(Capabilities.PROCESSES_SELF, "Own process", CapState.DENIED, "/proc/self/stat unreadable")
             return emptyList()
         }
         caps += Capability(Capabilities.PROCESSES_SELF, "Own process", CapState.OK, "/proc/self/stat")
-
-        val ticks = self.utime + self.stime
-        val elapsed = if (lastSelfAtMs > 0) now - lastSelfAtMs else -1L
-        val cpuPct = if (elapsed > 0) Parsers.processCpuPct(lastSelfTicks, ticks, elapsed) ?: 0.0 else 0.0
-        lastSelf = self
-        lastSelfAtMs = now
-        lastSelfTicks = ticks
 
         val pageSize = runCatching { Os.sysconf(OsConstants._SC_PAGESIZE).toLong() }.getOrDefault(4096L)
         val rss = self.rssPages * pageSize
@@ -502,7 +705,7 @@ class AndroidProbe(context: Context) : Probe {
                     'D' -> ProcessState.STOPPED
                     else -> ProcessState.UNKNOWN
                 },
-                cpuPct = cpuPct,
+                cpuPct = ownPct ?: 0.0,
                 rssBytes = rss,
                 privateBytes = rss,
                 virtualBytes = self.vsizeBytes,

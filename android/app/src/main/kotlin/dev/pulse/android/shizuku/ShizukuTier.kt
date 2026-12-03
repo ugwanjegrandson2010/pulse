@@ -8,7 +8,9 @@ import rikka.shizuku.Shizuku
 import dev.pulse.android.probe.Capability
 import dev.pulse.android.probe.CapState
 import dev.pulse.android.probe.Capabilities
+import dev.pulse.android.probe.Parsers
 import dev.pulse.android.ProcessTier
+import dev.pulse.android.TierSystem
 import dev.pulse.core.model.ProcessSample
 import dev.pulse.core.model.ProcessState
 import java.util.concurrent.atomic.AtomicReference
@@ -62,6 +64,37 @@ object ShizukuTier : ProcessTier {
         this.denied.set(denied)
     }
 
+    // Per-process CPU is a delta of the cumulative `TIME` column, so the previous sample's
+    // clock and times are retained. Keyed by pid; a pid reused by a new process simply starts
+    // without a baseline (cpuPct 0 for one tick) rather than borrowing the old process's rate.
+    private var lastSampleAtMs = 0L
+    private var lastTimeByPid: Map<Long, Double> = emptyMap()
+
+    /**
+     * Run one fixed command through the Shizuku service and return stdout, or null on any
+     * failure. Process spawning lives on the binder service itself in Shizuku 13: the public
+     * `Shizuku` class no longer has `newProcess`, and the class that would wrap the result in a
+     * java `Process` keeps its constructor package-private. The server enforces the same
+     * permission [isGranted] checked, so a denied app fails here rather than escalating anything.
+     */
+    private fun shell(command: String): String? = runCatching {
+        val service = IShizukuService.Stub.asInterface(Shizuku.getBinder())
+        val process = service.newProcess(arrayOf("sh", "-c", command), null, null)
+        try {
+            val text = ParcelFileDescriptor.AutoCloseInputStream(process.inputStream)
+                .use { it.readBytes().decodeToString() }
+            // Drain stderr before waiting: a child blocked on a full stderr pipe never exits.
+            // The command is fixed, so what can arrive here is at most a short failure note.
+            runCatching {
+                ParcelFileDescriptor.AutoCloseInputStream(process.errorStream).use { it.readBytes() }
+            }
+            val code = process.waitFor()
+            if (code != 0) null else text
+        } finally {
+            runCatching { process.destroy() }
+        }
+    }.getOrNull()
+
     /**
      * One attempt at a full process table through `shizuku`. Returns null on *any* surprise —
      * missing permission, missing binary, unparseable output, a column that is not where the
@@ -70,32 +103,7 @@ object ShizukuTier : ProcessTier {
      */
     override fun sample(nowMs: Long): List<ProcessSample>? {
         if (!isGranted()) return null
-        val output = runCatching {
-            // Process spawning lives on the binder service itself in Shizuku 13: the public
-            // `Shizuku` class no longer has `newProcess`, and the class that would wrap the result
-            // in a java `Process` keeps its constructor package-private. So talk to the service
-            // directly and read its ParcelFileDescriptors. The server enforces the same permission
-            // this call checked above, so a denied app fails here rather than escalating anything.
-            val service = IShizukuService.Stub.asInterface(Shizuku.getBinder())
-            val process = service.newProcess(
-                arrayOf("sh", "-c", "ps -A -o PID,PPID,UID,RSS,TIME,NAME"),
-                null,
-                null
-            )
-            try {
-                val text = ParcelFileDescriptor.AutoCloseInputStream(process.inputStream)
-                    .use { it.readBytes().decodeToString() }
-                // Drain stderr before waiting: a child blocked on a full stderr pipe never exits.
-                // The command is fixed, so what can arrive here is at most a short failure note.
-                runCatching {
-                    ParcelFileDescriptor.AutoCloseInputStream(process.errorStream).use { it.readBytes() }
-                }
-                val code = process.waitFor()
-                if (code != 0) null else text
-            } finally {
-                runCatching { process.destroy() }
-            }
-        }.getOrNull() ?: return null
+        val output = shell("ps -A -o PID,PPID,UID,RSS,TIME,NAME") ?: return null
 
         val lines = output.lineSequence().filter { it.isNotBlank() }.toList()
         if (lines.size < 2) return null
@@ -107,9 +115,12 @@ object ShizukuTier : ProcessTier {
         val ppidIdx = header.indexOf("PPID")
         val uidIdx = header.indexOf("UID")
         val rssIdx = header.indexOf("RSS")
+        val timeIdx = header.indexOf("TIME")
         val nameIdx = header.indexOf("NAME")
         if (pidIdx < 0 || ppidIdx < 0 || nameIdx < 0) return null
 
+        val elapsed = if (lastSampleAtMs > 0L) nowMs - lastSampleAtMs else 0L
+        val times = HashMap<Long, Double>(lines.size)
         val out = ArrayList<ProcessSample>(lines.size - 1)
         for (line in lines.drop(1)) {
             val cols = line.trim().split(Regex("\\s+"), limit = 7)
@@ -122,6 +133,22 @@ object ShizukuTier : ProcessTier {
             val displayName = if (nameIdx < cols.size) cols.drop(nameIdx).joinToString(" ") else name
             val rssKb = if (rssIdx >= 0) cols.getOrNull(rssIdx)?.toLongOrNull() ?: 0L else 0L
             val uid = if (uidIdx >= 0) cols.getOrNull(uidIdx)?.toIntOrNull() else null
+            val timeSec = if (timeIdx >= 0) Parsers.parsePsTime(cols.getOrNull(timeIdx)) else null
+            if (timeSec != null) times[pid] = timeSec
+
+            // TIME has one-second resolution, so this is a coarse but real rate. On the first
+            // tick after a tier change there is no baseline; that tick reports 0 %, which the
+            // second tick replaces with a measured delta. A pid reused by a new process also
+            // starts at 0 rather than borrowing the old process's rate.
+            val cpuPct = if (timeSec != null && elapsed > 0L) {
+                Parsers.cpuPctFromCumulativeMs(
+                    lastTimeByPid[pid]?.let { (it * 1000.0).toLong() },
+                    (timeSec * 1000.0).toLong(),
+                    elapsed
+                ) ?: 0.0
+            } else {
+                0.0
+            }
 
             out += ProcessSample(
                 pid = pid,
@@ -131,11 +158,7 @@ object ShizukuTier : ProcessTier {
                 cmdline = null,
                 user = uid?.let { "u$it" },
                 state = ProcessState.UNKNOWN,
-                // TIME is cumulative CPU, not a rate: without a previous sample there is no
-                // percentage to show, and inventing one would be exactly the dishonesty the
-                // screen exists to avoid. The first tick after a tier change leaves these 0 and
-                // the second tick fills them in.
-                cpuPct = 0.0,
+                cpuPct = cpuPct,
                 rssBytes = rssKb * 1024L,
                 privateBytes = rssKb * 1024L,
                 virtualBytes = 0L,
@@ -143,7 +166,49 @@ object ShizukuTier : ProcessTier {
                 startTimeMs = 0L
             )
         }
+        lastSampleAtMs = nowMs
+        lastTimeByPid = times
         return if (out.isEmpty()) null else out
+    }
+
+    /**
+     * Whole-machine counters the app cannot read for itself: `/proc/stat`, `/proc/meminfo`,
+     * `/proc/loadavg` and `/proc/pressure/cpu`. One shell invocation, four files, so the
+     * readings share an instant. Each field stays null when its file could not be read — the
+     * probe then explains that gap instead of showing a zero.
+     */
+    override fun system(): TierSystem? {
+        if (!isGranted()) return null
+        val text = shell(
+            "cat /proc/stat; echo __PULSE_MEM__; cat /proc/meminfo; " +
+                "echo __PULSE_LOAD__; cat /proc/loadavg; " +
+                "echo __PULSE_PSI__; cat /proc/pressure/cpu; true"
+        ) ?: return null
+
+        val markers = listOf("__PULSE_MEM__", "__PULSE_LOAD__", "__PULSE_PSI__")
+        fun section(marker: String): String {
+            val at = text.indexOf(marker)
+            if (at < 0) return ""
+            val from = at + marker.length
+            val to = markers.map { text.indexOf(it, from) }.filter { it >= 0 }.minOrNull() ?: text.length
+            return text.substring(from, to)
+        }
+
+        val statPart = text.substring(0, text.indexOf("__PULSE_MEM__").takeIf { it >= 0 } ?: text.length)
+        val cpuLine = statPart.lineSequence().firstOrNull { it.startsWith("cpu ") }
+        val ticks = Parsers.parseProcStatCpu(cpuLine)
+        val memPart = section("__PULSE_MEM__")
+        val mem = if (memPart.isNotBlank()) Parsers.parseMeminfo(memPart.lineSequence()) else emptyMap()
+        val load = Parsers.parseLoadAvg(section("__PULSE_LOAD__"))
+        val psi = Parsers.parsePressure(section("__PULSE_PSI__"))
+        if (ticks == null && mem.isEmpty() && load == null && psi == null) return null
+        return TierSystem(
+            cpuTicks = ticks,
+            memTotalBytes = mem["MemTotal"],
+            memAvailableBytes = Parsers.availableMemory(mem),
+            load = load,
+            cpuPressure = psi
+        )
     }
 
     /** The capability row the Apps screen shows for this tier's current state. */

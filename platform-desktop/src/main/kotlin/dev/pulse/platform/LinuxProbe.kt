@@ -80,7 +80,13 @@ class LinuxProbe : Probe {
         val uptime = readFirstDouble("/proc/uptime")
         if (uptime > 0) put("sys.uptime.sec", uptime)
         if (bootTimeMs > 0) put("sys.boot.time", bootTimeMs.toDouble())
-        put("sys.load.1m", readFirstDouble("/proc/loadavg").takeIf { it > 0.0 })
+        // All three windows come from one file. A genuine 0.00 load on an idle machine is a
+        // reading, not a missing source, so only an unreadable /proc/loadavg suppresses them.
+        readLoadAvg()?.let { load ->
+            put("sys.load.1m", load[0])
+            put("sys.load.5m", load[1])
+            put("sys.load.15m", load[2])
+        }
 
         collectCpu(nowMs, ::put)
         collectMemory(nowMs, ::put)
@@ -1274,3 +1280,16 @@ internal fun readDouble(path: String): Double =
 /** Reads the first whitespace-separated token, for pseudo-files such as /proc/uptime. */
 internal fun readFirstDouble(path: String): Double =
     runCatching { File(path).readText().trim().split(Regex("\\s+")).first().toDouble() }.getOrDefault(0.0)
+
+/**
+ * The three load-average windows from `/proc/loadavg`, or null when the file cannot be read.
+ *
+ * Returning null rather than a zero array keeps "this platform has no load average" distinct from
+ * "this machine is idle", which are very different claims to put in front of a user.
+ */
+internal fun readLoadAvg(path: String = "/proc/loadavg"): DoubleArray? =
+    runCatching {
+        val fields = File(path).readText().trim().split(Regex("\\s+"))
+        require(fields.size >= 3)
+        doubleArrayOf(fields[0].toDouble(), fields[1].toDouble(), fields[2].toDouble())
+    }.getOrNull()?.takeIf { v -> v.all { it.isFinite() && it >= 0.0 } }

@@ -239,7 +239,9 @@ Application code: MIT (see `LICENSE`). Bundled fonts: SIL Open Font License 1.1 
 - The Android APKs attached to v1.2.0 are release-signed and were installed and exercised by CI on
   KVM emulators at API 26 and 36 (both flavours, screenshots and a `/proc` report included), but
   not on a physical phone and not with Shizuku installed. System-wide `/proc` is denied to the
-  app; it reports that honestly instead of inventing numbers. The host here cannot build an APK at
+  app, so system CPU is either an Android 16 headroom estimate (labelled `Estimated`) or a real
+  `/proc/stat` reading through the optional Shizuku tier; when neither exists the app says so
+  instead of inventing a number. The host here cannot build an APK at
   all (`aapt2` has no aarch64 Linux build), which is why CI does it. See
   [docs/ANDROID.md](docs/ANDROID.md).
 - Tray integration requires a desktop session with a system tray. In headless sessions Pulse
