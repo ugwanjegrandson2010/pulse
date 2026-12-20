@@ -1,5 +1,11 @@
 # Pulse
 
++------------------------------------------------------------------------+
+|                                                                        |
+|                               P U L S E                                |
+|                                                                        |
++------------------------------------------------------------------------+
+
 Pulse is a cross-platform hardware inspector and real-time system monitor: it reports what the
 machine is made of, what it is doing right now, and what it did over the last three months. It is a
 single desktop application written in Kotlin, with a deliberately small dependency surface and no
